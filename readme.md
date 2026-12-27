@@ -1,5 +1,7 @@
 # NiNa - Neural Network Library for PHP
 
+[1.1.0 release notes and compatibility changes (Russian)](CHANGELOG.md)
+
 ![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)
