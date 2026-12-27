@@ -1,0 +1,70 @@
+name: NiNa PR
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nina-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: V1 и V2 — синтаксис, тесты и диагностика
+        shell: bash
+        run: |
+          php -v
+          php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'
+          find src tests benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
+          for test in tests/test_*.php; do
+            [[ "$test" == tests/test_performance.php ]] && continue
+            echo "::group::$test"
+            php "$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            # Старый тестовый фреймворк может вернуть 0 при ошибках.
+            if grep -Eiq 'failed( assertions)?:[[:space:]]*[1-9]|V2: not_run' "$RUNNER_TEMP/test.log"; then
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+          mkdir reports
+          php benchmarks/run.php diagnose --out=reports/diagnose.json
+          echo "V1 и V2: passed — $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Базовая ревизия PR
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+
+      - name: V3 и V4 — предварительные измерения
+        shell: bash
+        run: |
+          for scenario in predict train-1 train-2 train-32 train-whole; do
+            case "$scenario" in
+              predict) args=(predict) ;;
+              train-whole) args=(train --batch=2 --whole) ;;
+              *) args=(train "--batch=${scenario#train-}") ;;
+            esac
+            php -d opcache.enable_cli=0 benchmarks/run.php "${args[@]}" \
+              --width=64 --samples=64 --pairs=5 --against=baseline \
+              --energy --out="reports/$scenario.json"
+          done
+          php benchmarks/pr-summary.php reports >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Сохранить отчёты
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nina-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: reports/*.json
+          if-no-files-found: warn
+          retention-days: 14
