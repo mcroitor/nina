@@ -1,0 +1,73 @@
+{
+    "schema": 1,
+    "cpu": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+    "config": {
+        "mode": "train",
+        "width": 16,
+        "depth": 3,
+        "samples": 32,
+        "epochs": 1,
+        "batch": 2,
+        "seed": 42,
+        "rate": 1.0e-5,
+        "optimizer": "adam",
+        "l1": 0,
+        "l2": 0,
+        "clip": null,
+        "target": null,
+        "whole": false,
+        "energy": true,
+        "strings": false,
+        "quantum": 1
+    },
+    "revisions": {
+        "A": {
+            "commit": "e564cf9e88c65f07ea607d9f0d89ddd8098c27ba",
+            "source_dirty": false
+        },
+        "B": {
+            "commit": "e564cf9e88c65f07ea607d9f0d89ddd8098c27ba",
+            "source_dirty": false
+        }
+    },
+    "pairs_per_phase": 0,
+    "runtime": {
+        "php": "8.5.7",
+        "os": "Windows",
+        "memory_limit": "128M",
+        "jit": false
+    },
+    "sample": {
+        "metrics": {
+            "ns": 41186800,
+            "us_per_unit": 1287.0875,
+            "units_per_s": 776.9479541989181,
+            "base_bytes": 1319512,
+            "peak_bytes": 1383944,
+            "peak_mib": 1.3198318481445312,
+            "growth_bytes": 64432,
+            "ns_per_weight_updated": 3351.7903645833335
+        },
+        "energy": {
+            "status": "not_run",
+            "reason": "No readable package counters"
+        },
+        "peak_scope": "section",
+        "work": {
+            "units": 32,
+            "epochs": 1,
+            "loss": 0.07485617525537423,
+            "updates": 16,
+            "target_reached": null,
+            "output_digest": "b0ad3a21449d5b41c69168685cc37a4329af07adbb87806168ba4094b90fd13e"
+        },
+        "runtime": {
+            "php": "8.5.7",
+            "os": "Windows NT 10.0 AMD64",
+            "memory_limit": "128M",
+            "opcache": false,
+            "jit": false,
+            "jit_config": "disable"
+        }
+    }
+}

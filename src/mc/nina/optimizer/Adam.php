@@ -99,8 +99,7 @@ class Adam extends AbstractOptimizer
     {
         $this->validateLearningRate($learningRate);
 
-        $dna = $cell->GetDna();
-        $size = count($dna);
+        $size = $cell->GetSize();
 
         if (count($gradients) !== $size) {
             throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
@@ -115,41 +114,51 @@ class Adam extends AbstractOptimizer
             $this->v[$cellKey] = array_fill(0, $size, 0.0);
         }
 
-        $this->t[$cellKey]++;
-        $t = $this->t[$cellKey];
+        $t = ++$this->t[$cellKey];
+        $beta1 = $this->beta1;
+        $beta2 = $this->beta2;
+        $oneMinusBeta1 = 1.0 - $beta1;
+        $oneMinusBeta2 = 1.0 - $beta2;
+        $epsilon = $this->epsilon;
+        $biasCorrection1 = 1.0 - pow($beta1, $t);
+        $biasCorrection2 = 1.0 - pow($beta2, $t);
+        $dna = ($this->weightDecay > 0.0 || $this->l1 > 0.0) ? $cell->GetDna() : null;
 
-        // Bias correction factors
-        $biasCorrection1 = 1.0 - pow($this->beta1, $t);
-        $biasCorrection2 = 1.0 - pow($this->beta2, $t);
+        // Keep the hash slots, but give the loop sole ownership of both rows.
+        // PHP would retain a reference wrapper per row even after unset($m, $v).
+        $m = $this->m[$cellKey];
+        $v = $this->v[$cellKey];
+        $this->m[$cellKey] = [];
+        $this->v[$cellKey] = [];
+        try {
+            $deltas = [];
+            for ($i = 0; $i < $size; $i++) {
+                if (!is_numeric($gradients[$i])) {
+                    throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
+                }
+                $g = (float)$gradients[$i];
+                if (!is_finite($g)) {
+                    throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
+                }
 
-        $deltas = [];
-        for ($i = 0; $i < $size; $i++) {
-            if (!is_numeric($gradients[$i])) {
-                throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
+                if ($dna !== null) {
+                    $g = $this->applyRegularization($g, $dna[$i]);
+                }
+
+                $m[$i] = $beta1 * $m[$i] + $oneMinusBeta1 * $g;
+                $v[$i] = $beta2 * $v[$i] + $oneMinusBeta2 * ($g * $g);
+                $mHat = $m[$i] / $biasCorrection1;
+                $vHat = $v[$i] / $biasCorrection2;
+
+                $step = $learningRate * $mHat / (sqrt($vHat) + $epsilon);
+                $deltas[] = -$step;
             }
-            $g = (float)$gradients[$i];
-            if (!is_finite($g)) {
-                throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-            }
-
-            // Apply regularization (L1 / L2)
-            $g = $this->applyRegularization($g, $dna[$i]);
-
-            // Update biased first moment estimate
-            $this->m[$cellKey][$i] = $this->beta1 * $this->m[$cellKey][$i] + (1.0 - $this->beta1) * $g;
-
-            // Update biased second raw moment estimate
-            $this->v[$cellKey][$i] = $this->beta2 * $this->v[$cellKey][$i] + (1.0 - $this->beta2) * ($g * $g);
-
-            // Compute bias-corrected estimates
-            $mHat = $this->m[$cellKey][$i] / $biasCorrection1;
-            $vHat = $this->v[$cellKey][$i] / $biasCorrection2;
-
-            // Compute step: -learningRate * mHat / (sqrt(vHat) + epsilon)
-            $step = $learningRate * $mHat / (sqrt($vHat) + $this->epsilon);
-            $deltas[] = -$step;
+        } finally {
+            $this->m[$cellKey] = $m;
+            $this->v[$cellKey] = $v;
         }
 
+        unset($dna); // Release the read snapshot before writing to the cell.
         $cell->applyDeltas($deltas);
     }
 

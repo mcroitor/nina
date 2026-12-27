@@ -29,6 +29,12 @@ pipeline {
                     sh 'php test_cell.php'
                     sh 'php test_layer.php'
                     sh 'php test_exceptions.php'
+                    sh 'php test_benchmarks.php'
+                    sh 'php test_mini_batch.php'
+                    sh 'php test_layer_validation.php'
+                    sh 'php test_cow_updates.php'
+                    sh 'php test_forward_cache.php'
+                    sh 'php test_adam_updates.php'
                 }
             }
         }

@@ -141,6 +141,7 @@ class RMSprop extends AbstractOptimizer
             $deltas[] = -$learningRate * $step;
         }
 
+        unset($dna); // Release the read snapshot before writing to the cell.
         $cell->applyDeltas($deltas);
     }
 

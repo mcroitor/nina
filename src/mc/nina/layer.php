@@ -175,18 +175,21 @@ class Layer {
             throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
         }
         
-        $result = [];
-        foreach ($this->cells as $index => $cell) {
-            try {
-                $result[] = $cell->Calculate($values);
-            } catch (\Exception $e) {
-                throw LayerException::operationError(
-                    'calculate',
-                    "Failed to calculate cell {$index} in layer '{$this->name}': " . $e->getMessage()
-                );
+        return Cell::evaluateCells($this->cells, $values, $this->name);
+    }
+
+    /** @internal Cached pass for BackpropagationTrainer. */
+    public function forwardPassForTraining(array $values, int $layerIndex): array {
+        $cells = $this->cells;
+        if (static::class !== self::class || !array_is_list($cells)) {
+            // Custom layers may implement their own indexed cell access.
+            $cells = [];
+            $size = $this->GetSize();
+            for ($i = 0; $i < $size; ++$i) {
+                $cells[] = $this->GetCell($i);
             }
         }
-        return $result;
+        return Cell::evaluateCells($cells, $values, $this->name, $layerIndex);
     }
 
     /**

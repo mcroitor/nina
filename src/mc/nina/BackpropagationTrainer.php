@@ -105,6 +105,9 @@ class BackpropagationTrainer
      * @var Network
      */
     private Network $network;
+
+    /** Only a complete forward pass can supply inputs for a weight update. */
+    private bool $forwardCacheValid = false;
     
     /**
      * Loss function for computing gradients
@@ -500,6 +503,18 @@ class BackpropagationTrainer
         }
     }
 
+    /** Average one dense gradient row before clipping the batch. */
+    private static function averageGradients(array &$row, int $batchCount): void
+    {
+        if ($batchCount === 1) {
+            return;
+        }
+        $size = count($row);
+        for ($i = 0; $i < $size; ++$i) {
+            $row[$i] /= $batchCount;
+        }
+    }
+
     /**
      * Returns the training loss history
      * 
@@ -570,13 +585,11 @@ class BackpropagationTrainer
      */
     public function forwardPass(array $input): array
     {
-        if (empty($input)) {
-            throw ValidationException::invalidValue('input', 'empty array', 'non-empty array');
-        }
-
+        $this->forwardCacheValid = false;
         try {
-            // Clear any existing cache first
-            $this->clearNetworkCache();
+            if (empty($input)) {
+                throw ValidationException::invalidValue('input', 'empty array', 'non-empty array');
+            }
             
             // Get network layers
             $numLayers = $this->network->GetNrLayers();
@@ -589,7 +602,6 @@ class BackpropagationTrainer
             // Process each layer with caching
             for ($layerIndex = 0; $layerIndex < $numLayers; $layerIndex++) {
                 $layer = $this->network->GetLayer($layerIndex);
-                $layerOutput = [];
                 $numCells = $layer->GetSize();
                 
                 if ($numCells === 0) {
@@ -604,28 +616,17 @@ class BackpropagationTrainer
                     $currentInput = array_slice($currentInput, 0, $expectedSize);
                 }
                 
-                // Process each cell in the layer
-                for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
-                    try {
-                        $cell = $layer->GetCell($cellIndex);
-                        $cellOutput = $cell->ForwardPass($currentInput);
-                        $layerOutput[] = $cellOutput;
-                    } catch (\Exception $e) {
-                        throw NetworkException::incompatibleOperation(
-                            'cell forward pass',
-                            "Failed forward pass for cell {$cellIndex} in layer {$layerIndex}: " . $e->getMessage()
-                        );
-                    }
-                }
-                
-                $currentInput = $layerOutput;
+                $currentInput = $layer->forwardPassForTraining($currentInput, $layerIndex);
             }
             
+            $this->forwardCacheValid = true;
             return $currentInput;
-            
-        } catch (NetworkException $e) {
-            throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            // Only a failed pass can leave a mix of old and new cell caches.
+            $this->clearNetworkCache();
+            if (empty($input) || $e instanceof NetworkException || $e instanceof \Error) {
+                throw $e;
+            }
             throw NetworkException::incompatibleOperation(
                 'forward pass',
                 "Forward pass failed: " . $e->getMessage()
@@ -671,6 +672,13 @@ class BackpropagationTrainer
                 'predicted',
                 count($predicted),
                 count($expected)
+            );
+        }
+
+        if (!$this->forwardCacheValid) {
+            throw NetworkException::incompatibleOperation(
+                'backward pass',
+                'A successful forwardPass() is required before updating weights.'
             );
         }
 
@@ -757,6 +765,7 @@ class BackpropagationTrainer
                                 }
                                 $nextGradient[$i] += $cellWeights[$i] * $localGradient;
                             }
+                            unset($cellWeights); // The optimizer can now update the weights in place.
                         }
                         
                         // Apply weight updates via optimizer
@@ -797,22 +806,30 @@ class BackpropagationTrainer
      */
     public function computeGradients(array $input, array $expected): array
     {
-        $predicted = $this->forwardPass($input);
+        $gradients = [];
+        $this->writeGradientsFromCache($this->forwardPass($input), $expected, $gradients, false);
+        return $gradients;
+    }
 
+    /** Write the first sample over the previous batch, then add subsequent samples. */
+    private function writeGradientsFromCache(
+        array $predicted,
+        array $expected,
+        array &$gradients,
+        bool $accumulate
+    ): void {
         $numLayers = $this->network->GetNrLayers();
         if ($numLayers === 0) {
             throw NetworkException::invalidArchitecture('network has no layers');
         }
 
-        $lossGradient = $this->lossFunction->derivative($predicted, $expected);
-        $currentGradient = $lossGradient;
-        $allGradients = [];
+        $currentGradient = $this->lossFunction->derivative($predicted, $expected);
+        $clip = $this->clipValue !== null || $this->clipNorm !== null;
 
         for ($layerIndex = $numLayers - 1; $layerIndex >= 0; $layerIndex--) {
             $layer = $this->network->GetLayer($layerIndex);
             $numCells = $layer->GetSize();
             $nextGradient = null;
-            $allGradients[$layerIndex] = [];
 
             for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
                 $cell = $layer->GetCell($cellIndex);
@@ -821,12 +838,33 @@ class BackpropagationTrainer
                 $localGradient = $cellErrorSignal * $activationDerivative;
                 $cellInputs = $cell->getLastInputs();
 
-                $weightGradients = [];
-                foreach ($cellInputs as $val) {
-                    $weightGradients[] = $localGradient * $val;
+                $gradients[$layerIndex][$cellIndex] ??= array_fill(0, count($cellInputs), 0.0);
+                $row = &$gradients[$layerIndex][$cellIndex];
+                $w = 0;
+                if (!$accumulate) {
+                    foreach ($cellInputs as $val) {
+                        $row[$w++] = $localGradient * $val;
+                    }
+                    if ($clip) {
+                        $this->applyGradientClipping($row);
+                    }
+                } elseif (!$clip) {
+                    foreach ($cellInputs as $val) {
+                        $row[$w++] += $localGradient * $val;
+                    }
+                } else {
+                    // Clipping applies to this cell's sample, never to the running sum.
+                    $sample = [];
+                    foreach ($cellInputs as $val) {
+                        $sample[] = $localGradient * $val;
+                    }
+                    $this->applyGradientClipping($sample);
+                    foreach ($sample as $value) {
+                        $row[$w++] += $value;
+                    }
+                    unset($sample);
                 }
-                $this->applyGradientClipping($weightGradients);
-                $allGradients[$layerIndex][$cellIndex] = $weightGradients;
+                unset($row);
 
                 if ($layerIndex > 0) {
                     $cellWeights = $cell->GetDna();
@@ -843,8 +881,6 @@ class BackpropagationTrainer
             }
             $currentGradient = $nextGradient;
         }
-
-        return $allGradients;
     }
 
     /**
@@ -940,34 +976,6 @@ class BackpropagationTrainer
      * @param array $trainingData Array of [input, expected] pairs
      * @param int $epochs Number of training epochs (1-10000)
      * @param float|null $targetLoss Optional early stopping loss threshold
-     * 
-     * @return array<float> Loss values for each epoch
-     * 
-     * @throws TrainingException If batch training fails
-     * @throws ValidationException If parameters are invalid
-     * 
-     * @example
-     * ```php
-     * $data = [
-     *     [[0.0, 0.0], [0.0]],  // XOR training data
-     *     [[0.0, 1.0], [1.0]],
-     *     [[1.0, 0.0], [1.0]],
-     *     [[1.0, 1.0], [0.0]]
-     * ];
-     * 
-     * $epochLosses = $trainer->trainBatch($data, 1000, 0.01);
-     * echo "Training completed. Final loss: " . end($epochLosses) . "\n";
-     * ```
-     */
-    /**
-     * Trains the network on a batch of training examples
-     * 
-     * Performs multiple epochs of training on the provided dataset.
-     * Each epoch processes all training examples once.
-     * 
-     * @param array $trainingData Array of [input, expected] pairs
-     * @param int $epochs Number of training epochs (1-10000)
-     * @param float|null $targetLoss Optional early stopping loss threshold
      * @param int $batchSize Size of mini-batch for gradient updates (1 = online SGD)
      * 
      * @return array<float> Loss values for each epoch
@@ -1036,6 +1044,8 @@ class BackpropagationTrainer
         }
 
         $epochLosses = [];
+        $accumulatedGradients = [];
+        $dataSize = count($trainingData);
         
         try {
             for ($epoch = 0; $epoch < $epochs; $epoch++) {
@@ -1068,35 +1078,17 @@ class BackpropagationTrainer
                         }
                     }
                 } else {
-                    // Mini-batch gradient accumulation
-                    $chunks = array_chunk($trainingData, $batchSize);
-                    foreach ($chunks as $chunk) {
-                        $accumulatedGradients = [];
-                        $batchCount = count($chunk);
+                    $batchCount = 0;
+                    foreach ($trainingData as [$input, $expected]) {
+                        $predicted = $this->forwardPass($input);
+                        $epochTotalLoss += $this->lossFunction->calculate($predicted, $expected);
+                        ++$exampleCount;
+                        $this->writeGradientsFromCache($predicted, $expected, $accumulatedGradients, $batchCount > 0);
+                        ++$batchCount;
 
-                        foreach ($chunk as $index => $example) {
-                            $input = $example[0];
-                            $expected = $example[1];
-
-                            $predicted = $this->forwardPass($input);
-                            $loss = $this->lossFunction->calculate($predicted, $expected);
-                            $epochTotalLoss += $loss;
-                            $exampleCount++;
-
-                            $grads = $this->computeGradients($input, $expected);
-                            foreach ($grads as $layerIdx => $layerGrads) {
-                                if (!isset($accumulatedGradients[$layerIdx])) {
-                                    $accumulatedGradients[$layerIdx] = [];
-                                }
-                                foreach ($layerGrads as $cellIdx => $cellGrads) {
-                                    if (!isset($accumulatedGradients[$layerIdx][$cellIdx])) {
-                                        $accumulatedGradients[$layerIdx][$cellIdx] = array_fill(0, count($cellGrads), 0.0);
-                                    }
-                                    for ($w = 0; $w < count($cellGrads); $w++) {
-                                        $accumulatedGradients[$layerIdx][$cellIdx][$w] += $cellGrads[$w];
-                                    }
-                                }
-                            }
+                        // Flush a full batch or the final partial batch exactly once.
+                        if ($batchCount < $batchSize && $exampleCount < $dataSize) {
+                            continue;
                         }
 
                         // Apply averaged gradients for the mini-batch
@@ -1105,15 +1097,17 @@ class BackpropagationTrainer
                             $layer = $this->network->GetLayer($l);
                             $numCells = $layer->GetSize();
                             for ($c = 0; $c < $numCells; $c++) {
-                                if (isset($accumulatedGradients[$l][$c])) {
-                                    $avgGrads = array_map(function($g) use ($batchCount) {
-                                        return $g / $batchCount;
-                                    }, $accumulatedGradients[$l][$c]);
-                                    $this->applyGradientClipping($avgGrads);
-                                    $this->optimizer->update($layer->GetCell($c), $avgGrads, $this->learningRate);
+                                if (!isset($accumulatedGradients[$l][$c])) {
+                                    continue;
                                 }
+                                $row = &$accumulatedGradients[$l][$c];
+                                self::averageGradients($row, $batchCount);
+                                $this->applyGradientClipping($row);
+                                $this->optimizer->update($layer->GetCell($c), $row, $this->learningRate);
+                                unset($row);
                             }
                         }
+                        $batchCount = 0;
                     }
                 }
                 
@@ -1148,11 +1142,7 @@ class BackpropagationTrainer
         }
     }
 
-    /**
-     * Clears cached intermediate results from all network cells
-     * 
-     * @throws NetworkException If cache clearing fails
-     */
+    /** Best-effort cleanup after failure. Never mask the original exception. */
     private function clearNetworkCache(): void
     {
         try {
@@ -1163,15 +1153,15 @@ class BackpropagationTrainer
                 $numCells = $layer->GetSize();
                 
                 for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
-                    $cell = $layer->GetCell($cellIndex);
-                    $cell->clearCache();
+                    try {
+                        $layer->GetCell($cellIndex)->clearCache();
+                    } catch (\Throwable) {
+                        // A custom cell may fail to clear. Continue with the other cells.
+                    }
                 }
             }
-        } catch (\Exception $e) {
-            throw NetworkException::incompatibleOperation(
-                'cache clearing',
-                "Failed to clear network cache: " . $e->getMessage()
-            );
+        } catch (\Throwable) {
+            // Even if the network cannot be traversed, backwardPass stays blocked.
         }
     }
 }

@@ -8,6 +8,7 @@ use mc\nina\exception\ValidationException;
 use mc\nina\exception\ComputationException;
 use mc\nina\exception\SerializationException;
 use mc\nina\exception\NetworkException;
+use mc\nina\exception\LayerException;
 
 /**
  * Neural cell (neuron) implementation with weights, activation function and forward propagation.
@@ -314,57 +315,12 @@ class Cell
      */
     public function Calculate(array $values): float
     {
-        // Validate input size
-        $inputSize = count($values);
-        $dnaSize = count($this->dna);
-        
-        if ($inputSize === 0) {
-            throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
-        }
-        
-        if ($inputSize !== $dnaSize) {
-            throw ValidationException::invalidArraySize(
-                'input_values',
-                $inputSize,
-                $dnaSize
-            );
-        }
-        
-        // Calculate weighted sum (dot product)
-        $weightedSum = 0.0;
-        for ($i = 0; $i < $inputSize; $i++) {
-            // Validate that input values are numeric
-            if (!is_numeric($values[$i])) {
-                throw ValidationException::invalidValue(
-                    "input_values[{$i}]",
-                    $values[$i],
-                    'numeric',
-                    "got " . gettype($values[$i])
-                );
-            }
-            
-            $value = (float)$values[$i];
-            
-            // Check for invalid numerical values
-            if (!is_finite($value)) {
-                throw ComputationException::invalidNumericalValue(
-                    $value,
-                    "input value at index {$i}"
-                );
-            }
-            
-            $weightedSum += $value * $this->dna[$i];
-        }
-        
-        // Check for numerical overflow in weighted sum
-        if (!is_finite($weightedSum)) {
-            throw ComputationException::invalidNumericalValue(
-                $weightedSum,
-                "weighted sum calculation in cell '{$this->name}'"
-            );
-        }
-        
-        // Apply activation function
+        $this->checkInputSize(count($values));
+        return $this->activateSum($this->dotProduct(self::validateInputs($values), false));
+    }
+
+    private function activateSum(float $weightedSum): float
+    {
         try {
             return $this->activationFunction->activate($weightedSum);
         } catch (\Exception $e) {
@@ -399,10 +355,13 @@ class Cell
      */
     public function CalculateRaw(array $values): float
     {
-        // Validate input size
-        $inputSize = count($values);
+        $this->checkInputSize(count($values));
+        return $this->dotProduct(self::validateInputs($values), true);
+    }
+
+    private function checkInputSize(int $inputSize): void
+    {
         $dnaSize = count($this->dna);
-        
         if ($inputSize === 0) {
             throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
         }
@@ -414,11 +373,13 @@ class Cell
                 $dnaSize
             );
         }
-        
-        // Calculate weighted sum (dot product)
-        $result = 0.0;
+    }
+
+    private static function validateInputs(array $values): array
+    {
+        $inputSize = count($values);
+        $numeric = null;
         for ($i = 0; $i < $inputSize; $i++) {
-            // Validate that input values are numeric
             if (!is_numeric($values[$i])) {
                 throw ValidationException::invalidValue(
                     "input_values[{$i}]",
@@ -438,17 +399,82 @@ class Cell
                 );
             }
             
-            $result += $value * $this->dna[$i];
+            // Layer outputs are already floats. Only allocate a new vector
+            // when conversion is required, without writing through references.
+            if ($numeric === null && !is_float($values[$i])) {
+                $numeric = [];
+                for ($j = 0; $j < $i; ++$j) {
+                    $numeric[] = $values[$j];
+                }
+            }
+            if ($numeric !== null) {
+                $numeric[] = $value;
+            }
+        }
+        return $numeric ?? $values;
+    }
+
+    private function dotProduct(array $numeric, bool $raw): float
+    {
+        $size = count($numeric);
+        $weights = $this->dna;
+        $result = 0.0;
+        for ($i = 0; $i < $size; ++$i) {
+            $result += $numeric[$i] * $weights[$i];
         }
         
         // Check for numerical overflow in result
         if (!is_finite($result)) {
             throw ComputationException::invalidNumericalValue(
                 $result,
-                "raw calculation result in cell '{$this->name}'"
+                ($raw ? 'raw calculation result' : 'weighted sum calculation') . " in cell '{$this->name}'"
             );
         }
         
+        return $result;
+    }
+
+    /**
+     * @internal Evaluate a layer with one checked vector. A training pass
+     * supplies its layer index so that failures retain the network context.
+     * @param Cell[] $cells
+     */
+    public static function evaluateCells(array $cells, array $values, string $layerName, ?int $layerIndex = null): array
+    {
+        $cache = $layerIndex !== null;
+        $numeric = null;
+        $size = count($values);
+        $result = [];
+        try {
+            foreach ($cells as $index => $cell) {
+                if ($cell::class !== self::class) {
+                    // Preserve overridden Calculate, CalculateRaw and ForwardPass.
+                    $result[] = $cache ? $cell->ForwardPass($values) : $cell->Calculate($values);
+                    continue;
+                }
+                $cell->checkInputSize($size);
+                $numeric ??= self::validateInputs($values);
+                if (!$cache) {
+                    $result[] = $cell->activateSum($cell->dotProduct($numeric, false));
+                    continue;
+                }
+                $cell->lastInputs = $values;
+                $cell->lastWeightedSum = $cell->dotProduct($numeric, true);
+                $cell->lastActivation = $cell->activationFunction->activate($cell->lastWeightedSum);
+                $result[] = $cell->lastActivation;
+            }
+        } catch (\Exception $e) {
+            if ($cache) {
+                throw NetworkException::incompatibleOperation(
+                    'cell forward pass',
+                    "Failed forward pass for cell {$index} in layer {$layerIndex}: " . $e->getMessage()
+                );
+            }
+            throw LayerException::operationError(
+                'calculate',
+                "Failed to calculate cell {$index} in layer '{$layerName}': " . $e->getMessage()
+            );
+        }
         return $result;
     }
 
