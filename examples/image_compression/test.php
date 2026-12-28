@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 namespace NinaImage;
 
+use mc\nina\serialization\BinaryModelSerializer;
+
 require_once __DIR__ . '/metrics.php';
+require_once __DIR__ . '/best_model.php';
 
 /** Black-box tests use a private working directory and separate streams. */
 function invoke(string $script, array $args, int $status = 0, string $memory = '128M'): string
@@ -55,7 +58,7 @@ function checkImages(): void
         $codec = Codec::load('base.json');
         $file = $codec->encode($w, $h, $pixels);
         check(strlen($file) === $size && substr($file, 0, 16) ===
-            "NINA\x01\x08\x00\x08" . pack('NN', $w, $h), 'Container header');
+            "NIMG\x01\x08\x00\x08" . pack('NN', $w, $h), 'Container header');
         check(substr($file, 16, 32) === hash_file('sha256', 'base.json', true), 'Model digest');
         check(strlen($codec->decode($file)[2]) === $w * $h, 'Decoded size');
     }
@@ -105,9 +108,16 @@ function checkNetworks(): void
             check($codec->containerSize($w, $h) === $maxLength, "Narrow raster: $profile");
         }
         $file = $codec->encode(32, 32, str_repeat("\x10\xff", 512));
+        (new BinaryModelSerializer())->save($net, "$profile.nina");
+        $binary = Codec::load("$profile.nina");
+        $second = $binary->encode(32, 32, str_repeat("\x10\xff", 512));
+        check($binary->profile === $profile && $codec->digest !== $binary->digest &&
+            $binary->digest === hash_file('sha256', "$profile.nina", true) &&
+            substr($file, 48) === substr($second, 48) && $codec->decode($file) === $binary->decode($second),
+            "Binary round trip: $profile");
         check(strlen($file) === $size && strlen($codec->decode($file)[2]) === 1024, "Container: $profile");
-        file_put_contents('narrow.nina', $codec->encode(1, 17, str_repeat("\x7f", 17)));
-        check(strlen($codec->decodeFile('narrow.nina')[2]) === 17, "Narrow decode: $profile");
+        file_put_contents('narrow.nimg', $codec->encode(1, 17, str_repeat("\x7f", 17)));
+        check(strlen($codec->decodeFile('narrow.nimg')[2]) === 17, "Narrow decode: $profile");
         $block = array_map(fn($i) => $i / 255, range(0, $codec->b ** 2 - 1));
         $code = $codec->encodeBlock($block);
         $split = $codec->decodeBlock($code);
@@ -121,8 +131,8 @@ function checkNetworks(): void
     // B and K alone cannot distinguish models with different hidden layers.
     foreach (['wide-16' => 'small', 'wide-24' => 'balanced'] as $profile => $other) {
         $codec = Codec::load("$profile.json");
-        file_put_contents('same-size.nina', $codec->encode(8, 8, str_repeat("\x80", 64)));
-        invoke('decode', ["--model=$other.json", '--input=same-size.nina', '--output=wrong.pgm'], 1);
+        file_put_contents('same-size.nimg', $codec->encode(8, 8, str_repeat("\x80", 64)));
+        invoke('decode', ["--model=$other.json", '--input=same-size.nimg', '--output=wrong.pgm'], 1);
         check(!file_exists('wrong.pgm') && str_contains(file_get_contents('stderr.txt'), 'SHA-256'),
             "Wrong model accepted: $other for $profile");
     }
@@ -246,8 +256,47 @@ function checkExpanded(array $seen, bool $full): void
     removeFixture('expanded copy');
 }
 
+function checkSnapshots(): void
+{
+    foreach (['json', 'nina'] as $ext) {
+        $model = "best.$ext";
+        $network = buildNetwork('tiny', 42);
+        $cell = $network->GetLayer(0)->GetCell(0);
+        $best = new BestModel($model);
+        foreach ([3, 1, 1, 2] as $i => $mse) {
+            $cell->setDna(array_fill(0, 64, $i + 1));
+            $best->consider($network, $i + 1, $mse);
+        }
+        publish([$model => $best, "$model.history.json" => jsonText($best->metadata())], [], false);
+        $meta = json_decode(file_get_contents("$model.history.json"), true, 8, JSON_THROW_ON_ERROR);
+        check($meta['best_epoch'] === 2 && $meta['best_validation_mse'] == 1 &&
+            $meta['model_sha256'] === hash_file('sha256', $model) &&
+            Codec::load($model)->network->GetLayer(0)->GetCell(0)->GetDna() === array_fill(0, 64, 2.0),
+            "Best epoch: $ext");
+        $dna = [1 => 2.0, 0 => 1.0] + $cell->GetDna();
+        $cell->setDna($dna);
+        $path = "keyed.$ext";
+        if ($ext === 'json') {
+            file_put_contents($path, $network->Json());
+            $copy = \mc\nina\Network::Load(file_get_contents($path));
+        } else {
+            $serializer = new BinaryModelSerializer();
+            $serializer->save($network, $path);
+            $copy = $serializer->load($path);
+        }
+        check($copy->GetLayer(0)->GetCell(0)->GetDna() === $dna, "Lost keys: $ext");
+        try {
+            Codec::load($path);
+            throw new \LogicException("Accepted keyed DNA: $ext");
+        } catch (\RuntimeException $e) {
+            check(str_contains($e->getMessage(), 'размерност'), 'Unexpected validation failure');
+        }
+    }
+}
+
 function checkCli(bool $full): void
 {
+    checkSnapshots();
     foreach (['generate', 'train', 'encode', 'decode', 'evaluate', 'test'] as $script) {
         check(str_contains(invoke($script, ['--help']), "$script.php"), "Help: $script");
     }
@@ -278,28 +327,35 @@ function checkCli(bool $full): void
     }
     checkExpanded($seen, $full);
     $input = 'data set/test/demo.pgm';
-    $encode = ['--model=base.json', "--input=$input", '--output=test.nina'];
-    invoke('encode', ['--model=base.json', '--input=missing.pgm', '--output=test.nina'], 1);
+    $encode = ['--model=base.json', "--input=$input", '--output=test.nimg'];
+    invoke('encode', ['--model=base.json', '--input=missing.pgm', '--output=test.nimg'], 1);
     invoke('encode', ['--model=base.json', "--input=$input", '--output=base.json/x'], 1);
     $broken = json_decode(file_get_contents('base.json'), true, 16, JSON_THROW_ON_ERROR);
     $broken['layers'][0]['cells'][0]['activation'] = 'unknown';
     file_put_contents('broken.json', jsonText($broken));
-    invoke('encode', ['--model=broken.json', "--input=$input", '--output=test.nina'], 1);
+    invoke('encode', ['--model=broken.json', "--input=$input", '--output=test.nimg'], 1);
     // CR-001: small JSON files can expand into hundreds of MB of PHP arrays.
     file_put_contents('dense.json', '[' . str_repeat('[0],', 900000) . '[0]]');
-    invoke('encode', ['--model=dense.json', "--input=$input", '--output=test.nina'], 1, '64M');
+    invoke('encode', ['--model=dense.json', "--input=$input", '--output=test.nimg'], 1, '64M');
     check(str_contains(file_get_contents('stderr.txt'), 'сложности JSON'), 'Model JSON budget');
     rename('dense.json', 'base.history.json');
     invoke('evaluate', ['--model=base.json', '--data=data set/test', '--out=report.json'], 1, '64M');
     check(str_contains(file_get_contents('stderr.txt'), 'сложности JSON') && !file_exists('report.json'),
         'History JSON budget');
     unlink('base.history.json');
-    check(!file_exists('test.nina'), 'Bad input left a file');
+    check(!file_exists('test.nimg'), 'Bad input left a file');
     invoke('encode', $encode);
-    $good = file_get_contents('test.nina');
+    $good = file_get_contents('test.nimg');
+    invoke('train', ['--data=data set', '--model=trained.nina', '--epochs=2']);
+    invoke('encode', ['--model=trained.nina', "--input=$input", '--output=trained.nimg']);
+    invoke('decode', ['--model=trained.nina', '--input=trained.nimg', '--output=binary.pgm']);
+    invoke('evaluate', ['--model=trained.nina', '--data=data set/test', '--out=binary.json']);
+    check(json_decode(file_get_contents('binary.json'), true)['seed'] === 42, 'Binary history');
+    invoke('decode', ['--model=trained.nina', '--input=trained.nina', '--output=wrong.pgm'], 1);
+    invoke('encode', ['--model=trained.nimg', "--input=$input", '--output=wrong.nimg'], 1);
     invoke('encode', $encode, 1);
     invoke('encode', [...$encode, '--force']);
-    check($good === file_get_contents('test.nina'), 'Non-deterministic file');
+    check($good === file_get_contents('test.nimg'), 'Non-deterministic file');
     $before = file_get_contents($input);
     invoke('encode', ['--model=base.json', "--input=$input", "--output=./$input", '--force'], 1);
     check(file_get_contents($input) === $before, 'Input overwritten');
@@ -308,26 +364,26 @@ function checkCli(bool $full): void
     check($report['images'] === 8 && $report['summary']['bytes']['container'] === 8 * 176, 'Report');
     removeFixture('data set');
     removeFixture('copy');
-    $decode = ['--model=base.json', '--input=test.nina', '--output=restored.pgm'];
+    $decode = ['--model=base.json', '--input=test.nimg', '--output=restored.pgm'];
     invoke('decode', $decode);
     $restored = file_get_contents('restored.pgm');
     check($restored === pgm(...Codec::load('base.json')->decode($good)), 'Standalone decode');
     file_put_contents('foreign.json', file_get_contents('base.json') . "\n");
-    invoke('decode', ['--model=foreign.json', '--input=test.nina', '--output=out.pgm'], 1);
+    invoke('decode', ['--model=foreign.json', '--input=test.nimg', '--output=out.pgm'], 1);
     check(!file_exists('out.pgm'), 'Unexpected output');
-    $invalid = ['', substr($good, 0, -1), $good . 'x'];
+    $invalid = ['', substr($good, 0, -1), $good . 'x', 'NINA' . substr($good, 4)];
     foreach ([0 => 'X', 4 => "\2", 5 => "\1", 7 => "\1", 8 => "\xff", 11 => "\0", 15 => "\0"] as $i => $v) {
         $invalid[] = substr_replace($good, $v, $i, 1);
     }
     foreach ($invalid as $bad) {
-        file_put_contents('test.nina', $bad);
+        file_put_contents('test.nimg', $bad);
         invoke('decode', [...$decode, '--force'], 1);
         check(file_get_contents('restored.pgm') === $restored, 'Damaged output');
     }
     foreach (['', "P2\n1 1\n255\nx", "P5\n1 1\n255\n", "P5\n1 1\n255\nxx", "P5\n16000001 1\n255\nx"] as $bad) {
         file_put_contents('bad.pgm', $bad);
-        invoke('encode', ['--model=base.json', '--input=bad.pgm', '--output=bad.nina'], 1);
-        check(!file_exists('bad.nina'), 'Partial container');
+        invoke('encode', ['--model=base.json', '--input=bad.pgm', '--output=bad.nimg'], 1);
+        check(!file_exists('bad.nimg'), 'Partial container');
     }
 }
 

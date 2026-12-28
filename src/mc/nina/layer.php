@@ -286,6 +286,11 @@ class Layer {
             throw SerializationException::jsonError('decode', json_last_error());
         }
         
+        return self::fromArray(is_array($data) ? $data : []);
+    }
+
+    public static function fromArray(array $data): self
+    {
         if (!isset($data['name']) || !isset($data['cells'])) {
             throw SerializationException::invalidFormat(
                 'Layer JSON with name and cells fields',
@@ -305,7 +310,7 @@ class Layer {
             }
             
             try {
-                $cells[] = Cell::Load(json_encode($cellData));
+                $cells[] = Cell::fromArray($cellData);
             } catch (\Exception $e) {
                 throw SerializationException::corruptedData(
                     'cell data',
@@ -336,25 +341,36 @@ class Layer {
      * ```
      */
     public function Json(): string {
+        $json = json_encode($this->toArray());
+        if ($json === false) {
+            throw SerializationException::jsonError('encode', json_last_error());
+        }
+        return $json;
+    }
+
+    public function cellsInOrder(): iterable
+    {
+        foreach ($this->cells as $cell) {
+            yield $cell;
+        }
+    }
+
+    public function toArray(): array
+    {
         $data = [
             "name" => $this->name,
             "cells" => []
         ];
         
-        foreach ($this->cells as $cell) {
-            $data["cells"][] = [
+        foreach ($this->cellsInOrder() as $cell) {
+            // Legacy Layer::Json used virtual getters for subclasses.
+            $data["cells"][] = get_class($cell) === Cell::class ? $cell->toArray() : [
                 "name"=> $cell->GetName(),
                 "dna" => $cell->GetDna(),
                 "activation" => $cell->GetActivationFunction()->getName()
             ];
         }
         
-        $json = json_encode($data);
-        
-        if ($json === false) {
-            throw SerializationException::jsonError('encode', json_last_error());
-        }
-        
-        return $json;
+        return $data;
     }
 }

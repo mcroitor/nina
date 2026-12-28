@@ -1,5 +1,28 @@
 # API Documentation - NiNa Neural Network Library
 
+## Model serialization
+
+```php
+require_once __DIR__ . '/src/autoload.php'; // script at repository root
+$serializer = new \mc\nina\serialization\BinaryModelSerializer();
+$model = $serializer->load('tests/fixtures/serialization/mixed.nina');
+$serializer->save($model, 'copy.nina'); // overwrite defaults to false
+$json = $model->Json();
+$copy = \mc\nina\Network::Load($json);
+```
+
+`Network`, `Layer` and `Cell` expose `toArray(): array` and `static fromArray(array $data): self`.
+`Network::layersInOrder()` and `Layer::cellsInOrder()` yield the original objects in insertion order with sequential indices.
+External collection keys are discarded. DNA keys and order are preserved. `Json()` and `Load()` retain the legacy activation defaults.
+Standard networks use one JSON call per direction. Custom Layer JSON overrides retain the legacy path and may incur additional conversions.
+Subclasses defining any new method name need compatible signatures. The binary writer rejects subclasses and custom activations.
+
+`BinaryModelSerializer::save(Network $network, string $path, bool $overwrite = false): void` stages a local file in the destination directory. The directory must exist. Exclusive publication requires filesystem hard-link support. `load(string $path): Network` validates NINA 1.0, CRC32B, EOF and architecture. `loadWithDigest(string $path): array` additionally returns the raw SHA-256 and byte count as `[network, digest, bytes]`. Format errors raise `mc\nina\exception\SerializationException`. CRC detects accidental corruption; it does not authenticate a file.
+
+Constructor limits (positive u32 within PHP integer range) are `maxBytes=16777216`, `maxNameBytes=65536` per name or DNA key, `maxLayers=4096`, `maxCells=32768` and `maxWeights=500000` per model. Adjust these to fit available memory; associative keys have higher overhead. Weight chunks contain at most 1024 doubles. See the [wire format](ru/NiNa-binary-format.ru.md).
+
+`tools/convert_model.php --input=PATH --output=PATH --to=json|nina [--force]` rejects path aliases, unknown activations and unsupported metadata. JSON import accepts UTF-8, numeric weights, at most 16 MiB, nesting depth 16, 650000 commas and 80000 opening brackets/braces (including strings). Export checks weights after decoding with round-trip precision. Negative zero may lose its sign. Exit codes: 0 success, 2 usage, 1 failure. Diagnostics go to stderr. Use the [quick start](../QUICKSTART.md#model-files) for commands.
+
 ## 📚 Table of Contents
 
 - [Core Classes](#core-classes)

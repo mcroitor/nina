@@ -8,6 +8,7 @@ use mc\nina\loss\MeanSquaredError;
 use mc\nina\optimizer\Adam;
 
 require_once __DIR__ . '/metrics.php';
+require_once __DIR__ . '/best_model.php';
 
 function validationMse(Codec $codec, array $paths): float
 {
@@ -58,7 +59,7 @@ command('Обучение автоэнкодера: ' . implode(' | ', array_key
         'initial_validation_mse' => validationMse($codec, $validation), 'epochs' => [],
     ];
     echo "Initial validation MSE: {$history['initial_validation_mse']}\n";
-    $best = INF;
+    $best = new BestModel($model);
     mt_srand($args['seed'], MT_RAND_MT19937);
     for ($epoch = 1; $epoch <= $args['epochs']; ++$epoch) {
         for ($i = count($pairs) - 1; $i > 0; --$i) {
@@ -70,14 +71,9 @@ command('Обучение автоэнкодера: ' . implode(' | ', array_key
         check(is_finite($loss) && is_finite($mse), 'Ошибка численной устойчивости');
         $history['epochs'][] = ['epoch' => $epoch, 'loss' => $loss, 'validation_mse' => $mse];
         printf("%3d  loss %.8f  validation MSE %.6f\n", $epoch, $loss, $mse);
-        if ($mse < $best) {
-            $best = $mse;
-            $history['best_epoch'] = $epoch;
-            $history['best_validation_mse'] = $mse;
-            $json = $network->Json();
-        }
+        $best->consider($network, $epoch, $mse);
     }
-    $history['model_sha256'] = hash('sha256', $json);
-    publish([$model => $json, $log => jsonText($history)], $inputs, $args['force']);
+    $history += $best->metadata();
+    publish([$model => $best, $log => jsonText($history)], $inputs, $args['force']);
     echo "Best epoch: {$history['best_epoch']}; $model; $log\n";
 });

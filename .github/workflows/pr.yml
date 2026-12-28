@@ -23,7 +23,8 @@ jobs:
         run: |
           php -v
           php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'
-          find src tests benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l
+          find src tests benchmarks tools examples/image_compression -name '*.php' -print0 | xargs -0 -n1 php -l
+          php examples/image_compression/test.php --full
           for test in tests/test_*.php; do
             [[ "$test" == tests/test_performance.php ]] && continue
             echo "::group::$test"

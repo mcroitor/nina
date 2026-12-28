@@ -4,7 +4,9 @@
 
 ## Демонстрация
 
-Требуется репозиторий NiNa 1.1.0 и 64-битный PHP CLI 8.1+ со стандартными JSON, hash и SPL. Для тестов нужен `proc_open` и доступный для записи временный каталог. Проверено на PHP 8.5.7, Windows 11, `memory_limit=128M`. Composer, GD, внешние программы и доступ к сети для работы кодека не требуются.
+Требуется репозиторий NiNa 1.2.0 и 64-битный PHP CLI 8.1+ со стандартными JSON, hash и SPL. Для тестов нужен `proc_open` и доступный для записи временный каталог. Проверено на PHP 8.5.7, Windows 11, `memory_limit=128M`. Composer, GD, внешние программы и доступ к сети для работы кодека не требуются.
+
+С версии 1.2.0 `.nina` обозначает бинарную модель, `.nimg` — изображение. Старые контейнеры с сигнатурой `NINA` декодер отклоняет. Для существующего растра выполните кодирование заново. Одного переименования файла недостаточно.
 
 Запуск из корня проекта в POSIX shell:
 
@@ -12,8 +14,8 @@
 D=examples/image_compression
 php "$D/generate.php" --out="$D/work/data" --seed=42
 php "$D/train.php" --data="$D/work/data" --model="$D/work/model.json" --profile=tiny --seed=42 --epochs=20 --batch=16 --rate=0.001
-php "$D/encode.php" --model="$D/work/model.json" --input="$D/work/data/test/demo.pgm" --output="$D/work/demo.nina"
-php "$D/decode.php" --model="$D/work/model.json" --input="$D/work/demo.nina" --output="$D/work/restored.pgm"
+php "$D/encode.php" --model="$D/work/model.json" --input="$D/work/data/test/demo.pgm" --output="$D/work/demo.nimg"
+php "$D/decode.php" --model="$D/work/model.json" --input="$D/work/demo.nimg" --output="$D/work/restored.pgm"
 php "$D/evaluate.php" --model="$D/work/model.json" --data="$D/work/data/test" --out="$D/work/report.json"
 php "$D/test.php"
 ```
@@ -23,13 +25,13 @@ Windows, PowerShell или cmd, без переменных:
 ```powershell
 php examples/image_compression/generate.php --out=examples/image_compression/work/data --seed=42
 php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/model.json --profile=tiny --seed=42 --epochs=20 --batch=16 --rate=0.001
-php examples/image_compression/encode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/data/test/demo.pgm --output=examples/image_compression/work/demo.nina
-php examples/image_compression/decode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/demo.nina --output=examples/image_compression/work/restored.pgm
+php examples/image_compression/encode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/data/test/demo.pgm --output=examples/image_compression/work/demo.nimg
+php examples/image_compression/decode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/demo.nimg --output=examples/image_compression/work/restored.pgm
 php examples/image_compression/evaluate.php --model=examples/image_compression/work/model.json --data=examples/image_compression/work/data/test --out=examples/image_compression/work/report.json
 php examples/image_compression/test.php
 ```
 
-Ожидаемый результат: 48 изображений и `data/manifest.json`, модель и `model.history.json`, контейнер **176 байт**, восстановленный PGM 32×32, таблица и `report.json`. Тест завершается строкой `OK`. Чтобы закодировать своё изображение, замените `--input` и задайте новое имя `--output`. Для восстановления достаточно модели и `.nina`.
+Ожидаемый результат: 48 изображений и `data/manifest.json`, модель и `model.history.json`, контейнер **176 байт**, восстановленный PGM 32×32, таблица и `report.json`. Тест завершается строкой `OK`. Чтобы закодировать своё изображение, замените `--input` и задайте новое имя `--output`. Для восстановления достаточно модели и `.nimg`.
 
 Для [расширенного набора из 320 изображений](#расширенный-набор) используйте `--expanded`. Для [обучения на 768 изображениях](#обучение-на-768-изображениях) используйте `--augmented`. Выделите каждому набору отдельный `--out`.
 
@@ -71,15 +73,25 @@ php examples/image_compression/test.php --full
 
 Сеть обучается целиком на парах `[блок, блок]` без квантования. Один тренер и Adam сохраняются между эпохами. Файлы сортируются по пути. Перед первой эпохой MT19937 заново получает seed, перед каждой эпохой применяется перемешивание Фишера — Йетса к текущему порядку блоков. `loss` — средняя обучающая MSE в шкале 0…1. Для выбора модели используются округлённые пиксели 0…255 после квантования кода. Сохраняется первая эпоха с минимальной валидационной MSE. Начальная MSE и история находятся в соседнем `*.history.json`.
 
-Модель — штатный `Network::Json()`. Профиль определяется по размерам и активациям при загрузке через `Network::Load()`. В отчёт попадает seed из соседнего журнала, если совпадает идентификатор модели. `deep` выбирается явно через `--profile=deep`; полное обучение этого профиля не измерялось.
+При обучении `--model` с расширением `.json` выбирает JSON, `.nina` — NINA 1.0 FP64. Для разных запусков используйте разные основы имён, поскольку `model.json` и `model.nina` делят один `model.history.json`. Формат при загрузке определяется по содержимому. Для обеих моделей проверяются профиль, активации и ключи DNA: только последовательные списки с нуля. Двоичная модель ограничена 4 МиБ, 6 слоями, 1024 нейронами и 100 000 весами. В отчёт попадает seed из соседнего журнала, если совпадает идентификатор модели. `deep` выбирается явно через `--profile=deep`; полное обучение этого профиля не измерялось.
+
+После демонстрации из корня проекта можно сравнить два формата модели:
+
+```sh
+php tools/convert_model.php --input=examples/image_compression/work/model.json --output=examples/image_compression/work/binary.nina --to=nina
+php examples/image_compression/encode.php --model=examples/image_compression/work/binary.nina --input=examples/image_compression/work/data/test/demo.pgm --output=examples/image_compression/work/binary.nimg
+php examples/image_compression/decode.php --model=examples/image_compression/work/binary.nina --input=examples/image_compression/work/binary.nimg --output=examples/image_compression/work/binary.pgm
+```
+
+При равных весах коды блоков совпадают. SHA-256 зависит от байтов файла модели, включая CRC в NINA. Декодируйте каждый контейнер с тем же файлом, который использовался при его создании.
 
 Перед разбором JSON ограничивается число открывающих скобок `[` и `{` в сумме и число запятых, включая символы в строках. Для модели пределы составляют 2048 и 100 000, для журнала — 12 000 и 50 000. Это ограничивает расход памяти при чтении повреждённых файлов. Журнал размером более 4 МиБ пропускается.
 
-## Контейнер `.nina` v1
+## Контейнер `.nimg` v1
 
 | Смещение | Байт | Значение |
 |---:|---:|---|
-| 0 | 4 | ASCII `NINA` |
+| 0 | 4 | ASCII `NIMG` |
 | 4 | 1 | Версия 1 |
 | 5 | 1 | Сторона блока B |
 | 6 | 2 | Длина кода K |
@@ -99,7 +111,7 @@ NiNa 1.1.0, PHP 8.5.7 CLI x64, Windows 11, JIT выключен. Парамет�
 | Валидационная MSE до → после обучения | 6463,97 → 1525,12 | 6424,24 → 1382,54 |
 | Тест: среднее блока, MSE / PSNR, дБ | 4538,00 / 11,56 | 4538,00 / 11,56 |
 | Тест: сеть без квантования, MSE / PSNR, дБ | 4258,26 / 11,84 | 4052,95 / 12,05 |
-| Тест: `.nina`, MSE / PSNR, дБ | 4259,50 / 11,84 | 4052,72 / 12,05 |
+| Тест: `.nimg`, MSE / PSNR, дБ | 4259,50 / 11,84 | 4052,72 / 12,05 |
 | Растры / исходные PGM, байт | 8192 / 8296 | 8192 / 8296 |
 | Коды / контейнеры, байт | 1024 / 1408 | 2048 / 2432 |
 | Модель, байт | 100 368 | 111 163 |
@@ -236,7 +248,7 @@ foreach ($p in 'balanced','wide-16','wide-24','wide') {
 
 Если `balanced` и `wide` уже обучены на расширенном наборе, оставьте в цикле только `'wide-16','wide-24'`. В семействе `wide` меняется длина кода K. Профиль `balanced` позволяет сравнить два варианта с K = 24 и разной шириной скрытых слоёв. У `small` и `wide-16` тоже совпадают B и K. Для декодирования в каждом случае нужна исходная модель с тем же SHA-256.
 
-Результаты для seed 42, 100 эпох, пакета 16, шага 0,001. Валидация и тест содержат по 32 разных изображения. PSNR вычислен по суммарной ошибке всех 32 768 пикселей после чтения `.nina`. Контроль — восемь изображений из исходного набора. Коэффициент равен размеру растра, делённому на размер контейнера с заголовком, без модели.
+Результаты для seed 42, 100 эпох, пакета 16, шага 0,001. Валидация и тест содержат по 32 разных изображения. PSNR вычислен по суммарной ошибке всех 32 768 пикселей после чтения `.nimg`. Контроль — восемь изображений из исходного набора. Коэффициент равен размеру растра, делённому на размер контейнера с заголовком, без модели.
 
 | Профиль | Лучшая эпоха | MSE валидации | MSE теста | PSNR теста, дБ | PSNR контроля, дБ | Файл, Б | Сжатие | Модель, Б |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

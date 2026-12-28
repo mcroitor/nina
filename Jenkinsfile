@@ -35,6 +35,8 @@ pipeline {
                     sh 'php test_cow_updates.php'
                     sh 'php test_forward_cache.php'
                     sh 'php test_adam_updates.php'
+                    sh 'php test_serialization.php'
+                    sh 'php ../examples/image_compression/test.php --full'
                 }
             }
         }
