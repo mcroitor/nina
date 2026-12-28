@@ -155,6 +155,8 @@ php -r "foreach (glob('tests/test_*.php') as \$test) { echo \"Running {\$test}..
 
 ## Project Structure
 
+**Example:** [Image compression with a block autoencoder](examples/image_compression/README.md) — generate grayscale images, train a model and compare reconstruction quality and file sizes.
+
 ```txt
 nina/
 ├── docs/                   # Full documentation suite
