@@ -8,6 +8,17 @@ Welcome to NiNa! This guide will help you get started with the library in just a
 - Basic understanding of neural networks
 - Text editor or IDE
 
+## Model files
+
+From the repository root, export the bundled model to a new file and convert it back:
+
+```sh
+php tools/convert_model.php --input=tests/fixtures/serialization/mixed.nina --output=mixed-export.json --to=json
+php tools/convert_model.php --input=mixed-export.json --output=mixed-copy.nina --to=nina
+```
+
+The warning about negative zero is expected. JSON decoding can lose its sign. For bitwise fidelity use the original NINA model. Remove only the two newly created files after this exercise. Use `--help` for options. An existing destination requires `--force`. Model files do not include optimizer state.
+
 ## 🔧 Installation
 
 1. **Clone or download the library:**

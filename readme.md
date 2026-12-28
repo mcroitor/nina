@@ -1,6 +1,10 @@
 # NiNa - Neural Network Library for PHP
 
-[1.1.0 release notes and compatibility changes (Russian)](CHANGELOG.md)
+[1.2.0 release notes and compatibility changes (Russian)](CHANGELOG.md)
+
+Models can be stored as JSON or [NINA 1.0 binary FP64](docs/api.md#model-serialization).
+The [image compression example](examples/image_compression/README.md) now uses `.nimg` for images and reserves `.nina` for models.
+See the [conversion example](QUICKSTART.md#model-files).
 
 ![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)

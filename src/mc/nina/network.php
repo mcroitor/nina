@@ -675,6 +675,11 @@ class Network {
             throw SerializationException::jsonError('decode', json_last_error());
         }
         
+        return self::fromArray(is_array($data) ? $data : []);
+    }
+
+    public static function fromArray(array $data): self
+    {
         if (!isset($data['name']) || !isset($data['layers'])) {
             throw SerializationException::invalidFormat(
                 'Network JSON with name and layers fields',
@@ -685,7 +690,7 @@ class Network {
         $layers = [];
         foreach ($data["layers"] as $index => $layerData) {
             try {
-                $layers[] = Layer::Load(json_encode($layerData));
+                $layers[] = Layer::fromArray(is_array($layerData) ? $layerData : []);
             } catch (\Exception $e) {
                 throw SerializationException::corruptedData(
                     'layer data',
@@ -785,12 +790,33 @@ class Network {
      * ```
      */
     public function Json(): string {
+        $json = json_encode($this->toArray());
+        if ($json === false) {
+            throw SerializationException::jsonError('encode', json_last_error());
+        }
+        return $json;
+    }
+
+    public function layersInOrder(): iterable
+    {
+        foreach ($this->layers as $layer) {
+            yield $layer;
+        }
+    }
+
+    public function toArray(): array
+    {
         $data = [
             "name" => $this->name,
             "layers" => []
         ];
         
-        foreach ($this->layers as $layer) {
+        foreach ($this->layersInOrder() as $layer) {
+            if (get_class($layer) === Layer::class) {
+                $data['layers'][] = $layer->toArray();
+                continue;
+            }
+            // Preserve custom JSON overrides on legacy Layer subclasses.
             $layerJson = $layer->Json();
             $layerData = json_decode($layerJson, true);
             
@@ -801,12 +827,6 @@ class Network {
             $data["layers"][] = $layerData;
         }
         
-        $json = json_encode($data);
-        
-        if ($json === false) {
-            throw SerializationException::jsonError('encode', json_last_error());
-        }
-        
-        return $json;
+        return $data;
     }
 }

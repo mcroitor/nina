@@ -6,6 +6,7 @@ namespace NinaImage;
 use mc\nina\{Cell, Layer, Network};
 use mc\nina\activation\{Sigmoid, Tanh};
 use mc\nina\initializer\XavierInitializer;
+use mc\nina\serialization\BinaryModelSerializer;
 
 require_once __DIR__ . '/image.php';
 
@@ -67,7 +68,8 @@ final class Codec
             $expected = activation($sizes, $i)::class;
             for ($j = 0; $j < $sizes[$i]; ++$j) {
                 $cell = $layer->GetCell($j);
-                check($cell->GetSize() === $sizes[$i - 1] && $cell->GetActivationFunction() instanceof $expected,
+                check(array_is_list($cell->GetDna()) && $cell->GetSize() === $sizes[$i - 1]
+                    && $cell->GetActivationFunction()::class === $expected,
                     "Неверная размерность или активация: $i:$j");
             }
         }
@@ -75,7 +77,19 @@ final class Codec
 
     public static function load(string $path): self
     {
+        if (is_file($path) && @file_get_contents($path, false, null, 0, 4) === 'NINA') {
+            $binary = new BinaryModelSerializer(4194304, 65536, 6, 1024, 100000);
+            [$network, $digest, $bytes] = $binary->loadWithDigest($path);
+            $sizes = [$network->GetLayer(0)->GetCell(0)->GetSize()];
+            foreach ($network->layersInOrder() as $layer) {
+                $sizes[] = $layer->GetSize();
+            }
+            $profile = array_search($sizes, PROFILES, true);
+            check($profile !== false, 'Неизвестный профиль');
+            return new self($network, $profile, $digest, $bytes);
+        }
         $raw = readFileLimited($path, 4 * 1024 * 1024);
+        $digest = hash('sha256', $raw, true);
         checkJsonBudget($raw, 2048, 100000);
         $model = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
         $layers = $model['layers'] ?? null;
@@ -86,7 +100,8 @@ final class Codec
             $cells = $layer['cells'] ?? null;
             check(is_array($cells) && array_is_list($cells) && count($cells) > 0, 'Неверный слой');
             if (!$sizes) {
-                $sizes[] = count($cells[0]['dna'] ?? []);
+                check(is_array($cells[0]['dna'] ?? null), 'Неверная размерность весов');
+                $sizes[] = count($cells[0]['dna']);
             }
             $sizes[] = count($cells);
         }
@@ -95,6 +110,8 @@ final class Codec
         foreach ($layers as $i => $layer) {
             foreach ($layer['cells'] as $cell) {
                 $dna = $cell['dna'] ?? null;
+                check(is_string($cell['activation'] ?? null)
+                    && strtolower($cell['activation']) === activation($sizes, $i + 1)->getName(), 'Неверная активация');
                 check(is_array($dna) && array_is_list($dna) && count($dna) === $sizes[$i],
                     'Неверная размерность весов');
                 foreach ($dna as $weight) {
@@ -102,8 +119,7 @@ final class Codec
                 }
             }
         }
-        unset($model, $layers);
-        return new self(Network::Load($raw), $profile, hash('sha256', $raw, true), strlen($raw));
+        return new self(Network::fromArray($model), $profile, $digest, strlen($raw));
     }
 
     public function encodeBlock(array $block): array
@@ -146,7 +162,7 @@ final class Codec
     {
         dimensions($w, $h);
         check(strlen($this->digest) === 32 && strlen($pixels) === $w * $h, 'Нет модели или растра');
-        $file = pack('a4CCnNN', 'NINA', 1, $this->b, $this->k, $w, $h) . $this->digest;
+        $file = pack('a4CCnNN', 'NIMG', 1, $this->b, $this->k, $w, $h) . $this->digest;
         foreach (blocks($w, $h, $pixels, $this->b) as $block) {
             $file .= $this->codeBytes($block);
         }
@@ -163,7 +179,7 @@ final class Codec
 
     private function readHeader(string $file, int $length): array
     {
-        check(strlen($file) >= 48 && substr($file, 0, 5) === "NINA\x01", 'Неверная сигнатура или версия');
+        check(strlen($file) >= 48 && substr($file, 0, 5) === "NIMG\x01", 'Неверная сигнатура или версия');
         $header = unpack('Cb/nk/Nw/Nh', $file, 5);
         $w = $header['w'];
         $h = $header['h'];
@@ -199,7 +215,7 @@ final class Codec
 
 function convert(bool $encode): void
 {
-    command($encode ? 'PGM P5 → NINA v1' : 'NINA v1 → PGM P5',
+    command($encode ? 'PGM P5 → NIMG v1' : 'NIMG v1 → PGM P5',
         ['model' => null, 'input' => null, 'output' => null, 'force' => false],
         function (array $args) use ($encode): void {
             $inputs = [$args['input'], $args['model']];

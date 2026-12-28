@@ -120,7 +120,7 @@ function pgmFiles(string $dir): array
 
 function historyPath(string $model): string
 {
-    return preg_replace('/\.json$/iD', '', $model) . '.history.json';
+    return preg_replace('/\.(json|nina)$/iD', '', $model) . '.history.json';
 }
 
 function guardOutput(string $path, array $inputs, bool $force): void
@@ -153,6 +153,11 @@ function publish(array $files, array $inputs, bool $force): void
             $dir = dirname($path);
             check(is_dir($dir) || @mkdir($dir, 0777, true), "Не создать каталог: $dir");
             $temp = $dir . '/.nina-' . bin2hex(random_bytes(12));
+            if ($data instanceof BestModel) {
+                $data->stage($temp);
+                $staged[$path] = $temp;
+                continue;
+            }
             $handle = @fopen($temp, 'xb');
             check($handle !== false, "Не создать файл в $dir");
             $staged[$path] = $temp;

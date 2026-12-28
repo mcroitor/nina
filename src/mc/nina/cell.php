@@ -536,6 +536,11 @@ class Cell
             throw SerializationException::jsonError('decode', json_last_error());
         }
         
+        return self::fromArray(is_array($data) ? $data : []);
+    }
+
+    public static function fromArray(array $data): self
+    {
         if (!isset($data['name']) || !isset($data['dna'])) {
             throw SerializationException::invalidFormat(
                 'Cell JSON with name and dna fields',
@@ -887,18 +892,17 @@ class Cell
      */
     public function Json(): string
     {
-        $data = [
-            "name" => $this->name,
-            "dna" => $this->dna,
-            "activation" => $this->activationFunction->getName()
-        ];
-        
-        $json = json_encode($data);
+        $json = json_encode($this->toArray());
         
         if ($json === false) {
             throw SerializationException::jsonError('encode', json_last_error());
         }
         
         return $json;
+    }
+
+    public function toArray(): array
+    {
+        return ['name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
     }
 }
