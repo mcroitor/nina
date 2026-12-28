@@ -18,18 +18,16 @@ use mc\nina\exception\ComputationException;
  * @author Mihail Croitor
  * @version 1.0.0
  */
-class Adam extends AbstractOptimizer
+class Adam extends AbstractOptimizer implements BiasAwareOptimizer
 {
+    use ParameterUpdates;
     private float $beta1;
     private float $beta2;
     private float $epsilon;
 
-    /** @var array<string, array<float>> First moment estimates */
-    private array $m = [];
-    /** @var array<string, array<float>> Second moment estimates */
-    private array $v = [];
-    /** @var array<string, int> Time step counters */
-    private array $t = [];
+    private \WeakMap $m;
+    private \WeakMap $v;
+    private \WeakMap $t;
 
     /**
      * @param float $beta1 Exponential decay rate for first moment (default 0.9)
@@ -46,6 +44,9 @@ class Adam extends AbstractOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
+        $this->m = new \WeakMap();
+        $this->v = new \WeakMap();
+        $this->t = new \WeakMap();
         $this->setBeta1($beta1);
         $this->setBeta2($beta2);
         $this->setEpsilon($epsilon);
@@ -95,7 +96,7 @@ class Adam extends AbstractOptimizer
         return $this->epsilon;
     }
 
-    public function update(Cell $cell, array $gradients, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
     {
         $this->validateLearningRate($learningRate);
 
@@ -105,7 +106,9 @@ class Adam extends AbstractOptimizer
             throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
         }
 
-        $cellKey = $cell->GetName();
+        $cellKey = $cell;
+        $width = $size;
+        $size += (int)($db !== null);
 
         // Initialize state for new cell
         if (!isset($this->t[$cellKey])) {
@@ -133,15 +136,16 @@ class Adam extends AbstractOptimizer
         try {
             $deltas = [];
             for ($i = 0; $i < $size; $i++) {
-                if (!is_numeric($gradients[$i])) {
+                $gradient = $i === $width ? $db : $gradients[$i];
+                if (!is_numeric($gradient)) {
                     throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
                 }
-                $g = (float)$gradients[$i];
+                $g = (float)$gradient;
                 if (!is_finite($g)) {
                     throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
                 }
 
-                if ($dna !== null) {
+                if ($dna !== null && $i < $width) {
                     $g = $this->applyRegularization($g, $dna[$i]);
                 }
 
@@ -159,13 +163,20 @@ class Adam extends AbstractOptimizer
         }
 
         unset($dna); // Release the read snapshot before writing to the cell.
-        $cell->applyDeltas($deltas);
+        $this->commitDeltas($cell, $deltas);
     }
 
     public function reset(): void
     {
-        $this->m = [];
-        $this->v = [];
-        $this->t = [];
+        $this->m = new \WeakMap();
+        $this->v = new \WeakMap();
+        $this->t = new \WeakMap();
+    }
+
+    public function __clone()
+    {
+        $this->m = clone $this->m;
+        $this->v = clone $this->v;
+        $this->t = clone $this->t;
     }
 }

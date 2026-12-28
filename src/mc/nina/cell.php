@@ -4,6 +4,7 @@ namespace mc\nina;
 
 use mc\nina\activation\ActivationFunction;
 use mc\nina\activation\ReLU;
+use mc\nina\activation\Softmax;
 use mc\nina\exception\ValidationException;
 use mc\nina\exception\ComputationException;
 use mc\nina\exception\SerializationException;
@@ -41,6 +42,7 @@ class Cell
      * @var ActivationFunction
      */
     private ActivationFunction $activationFunction;
+    private ?float $bias;
 
     /**
      * Cached weighted sum from last forward pass (needed for backpropagation)
@@ -81,7 +83,7 @@ class Cell
      * $cell = new Cell("neuron1", [0.5, -0.3, 0.8], new Sigmoid());
      * ```
      */
-    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null)
+    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, ?float $bias = null)
     {
         // Validate name
         if (empty(trim($name))) {
@@ -117,6 +119,10 @@ class Cell
         }
         
         $this->name = trim($name);
+        if ($bias !== null && !is_finite($bias)) {
+            throw ComputationException::invalidNumericalValue($bias, 'bias');
+        }
+        $this->bias = $bias;
         $this->dna = $dna;
         $this->activationFunction = $activationFunction ?? new ReLU(); // Default to ReLU
     }
@@ -147,7 +153,7 @@ class Cell
      * $cell = Cell::Create("hidden_neuron", 3, 0.5, new ReLU());
      * ```
      */
-    public static function Create(string $name, int $size, float $value = 0., ?ActivationFunction $activationFunction = null): Cell
+    public static function Create(string $name, int $size, float $value = 0., ?ActivationFunction $activationFunction = null, bool $withBias = false): Cell
     {
         // Validate parameters
         if (empty(trim($name))) {
@@ -163,7 +169,24 @@ class Cell
         }
         
         $dna = \mc\array_create($size, $value);
-        return new Cell($name, $dna, $activationFunction);
+        return new Cell($name, $dna, $activationFunction, $withBias ? 0.0 : null);
+    }
+
+    public function getBias(): ?float
+    {
+        return $this->bias;
+    }
+
+    public function setBias(float $bias): void
+    {
+        if ($this->bias === null) {
+            throw NetworkException::incompatibleOperation('setBias', 'Bias is disabled');
+        }
+        if (!is_finite($bias)) {
+            throw ComputationException::invalidNumericalValue($bias, 'bias');
+        }
+        $this->bias = $bias;
+        $this->invalidateForward();
     }
 
     /**
@@ -257,6 +280,7 @@ class Cell
     public function SetActivationFunction(ActivationFunction $activationFunction): void
     {
         $this->activationFunction = $activationFunction;
+        $this->invalidateForward();
     }
 
     /**
@@ -289,7 +313,7 @@ class Cell
         foreach ($this->dna as $value) {
             $dna[] = \mc\mutate($value, $percent);
         }
-        return new Cell($name, $dna, $this->activationFunction);
+        return new Cell($name, $dna, $this->activationFunction, $this->bias);
     }
 
     /**
@@ -418,7 +442,7 @@ class Cell
     {
         $size = count($numeric);
         $weights = $this->dna;
-        $result = 0.0;
+        $result = $this->bias ?? 0.0;
         for ($i = 0; $i < $size; ++$i) {
             $result += $numeric[$i] * $weights[$i];
         }
@@ -445,15 +469,25 @@ class Cell
         $numeric = null;
         $size = count($values);
         $result = [];
+        $group = $logits = [];
         try {
             foreach ($cells as $index => $cell) {
                 if ($cell::class !== self::class) {
+                    if ($cell->GetActivationFunction()::class === Softmax::class) {
+                        throw NetworkException::incompatibleOperation('Softmax', 'Custom Cell cannot supply group logits');
+                    }
                     // Preserve overridden Calculate, CalculateRaw and ForwardPass.
                     $result[] = $cache ? $cell->ForwardPass($values) : $cell->Calculate($values);
                     continue;
                 }
                 $cell->checkInputSize($size);
                 $numeric ??= self::validateInputs($values);
+                if ($cell->activationFunction::class === Softmax::class) {
+                    $group[count($result)] = $cell;
+                    $logits[] = $cell->dotProduct($numeric, true);
+                    $result[] = null;
+                    continue;
+                }
                 if (!$cache) {
                     $result[] = $cell->activateSum($cell->dotProduct($numeric, false));
                     continue;
@@ -462,6 +496,19 @@ class Cell
                 $cell->lastWeightedSum = $cell->dotProduct($numeric, true);
                 $cell->lastActivation = $cell->activationFunction->activate($cell->lastWeightedSum);
                 $result[] = $cell->lastActivation;
+            }
+            if ($group) {
+                $probabilities = reset($group)->activationFunction->activateVector($logits);
+                $i = 0;
+                foreach ($group as $position => $member) {
+                    $result[$position] = $probabilities[$i];
+                    if ($cache) {
+                        $member->lastInputs = $values;
+                        $member->lastWeightedSum = $logits[$i];
+                        $member->lastActivation = $probabilities[$i];
+                    }
+                    ++$i;
+                }
             }
         } catch (\Exception $e) {
             if ($cache) {
@@ -562,7 +609,11 @@ class Cell
             }
         }
         
-        return new Cell($data["name"], $data["dna"], $activationFunction);
+        $bias = $data['bias'] ?? null;
+        if ($bias !== null && ((!is_float($bias) && !is_int($bias)) || !is_finite($bias))) {
+            throw SerializationException::invalidFormat('finite number or null', 'invalid bias');
+        }
+        return new Cell($data["name"], $data["dna"], $activationFunction, $bias);
     }
 
     /**
@@ -608,14 +659,11 @@ class Cell
      */
     public function ForwardPass(array $values): float
     {
-        // Store inputs for gradient calculation
+        $this->lastActivation = $this->lastWeightedSum = $this->lastInputs = null;
+        $z = $this->CalculateRaw($values);
+        $this->lastActivation = $this->activationFunction->activate($z);
+        $this->lastWeightedSum = $z;
         $this->lastInputs = $values;
-        
-        // Calculate raw weighted sum 
-        $this->lastWeightedSum = $this->CalculateRaw($values);
-        
-        // Apply activation function and cache result
-        $this->lastActivation = $this->activationFunction->activate($this->lastWeightedSum);
         
         return $this->lastActivation;
     }
@@ -729,7 +777,12 @@ class Cell
             );
         }
         
-        return $this->activationFunction->derivative($this->lastWeightedSum);
+        $y = $this->getLastActivation();
+        return match ($this->activationFunction::class) {
+            Softmax::class, activation\Sigmoid::class => $y * (1.0 - $y),
+            activation\Tanh::class => 1.0 - $y * $y,
+            default => $this->activationFunction->derivative($this->lastWeightedSum),
+        };
     }
 
     /**
@@ -771,6 +824,7 @@ class Cell
         }
         
         // Validate gradient values and apply updates
+        $this->invalidateForward();
         for ($i = 0; $i < count($this->dna); $i++) {
             if (!is_numeric($gradients[$i])) {
                 throw ValidationException::invalidValue(
@@ -826,6 +880,7 @@ class Cell
             $dna[$index] = (float)$value;
         }
         $this->dna = $dna;
+        $this->invalidateForward();
     }
 
     /**
@@ -841,6 +896,7 @@ class Cell
         if (count($deltas) !== count($this->dna)) {
             throw ValidationException::invalidArraySize('deltas', count($deltas), count($this->dna));
         }
+        $this->invalidateForward();
         for ($i = 0; $i < count($this->dna); $i++) {
             $delta = (float)$deltas[$i];
             if (!is_finite($delta)) {
@@ -866,6 +922,12 @@ class Cell
      * ```
      */
     public function clearCache(): void
+    {
+        $this->invalidateForward();
+    }
+
+    // Parameter writes invalidate internal values without dispatching a user cleanup hook.
+    private function invalidateForward(): void
     {
         $this->lastWeightedSum = null;
         $this->lastActivation = null;
@@ -903,6 +965,10 @@ class Cell
 
     public function toArray(): array
     {
-        return ['name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
+        $data = ['name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
+        if ($this->bias !== null) {
+            $data['bias'] = $this->bias;
+        }
+        return $data;
     }
 }

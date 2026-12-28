@@ -4,7 +4,7 @@
 
 ## Демонстрация
 
-Требуется репозиторий NiNa 1.2.0 и 64-битный PHP CLI 8.1+ со стандартными JSON, hash и SPL. Для тестов нужен `proc_open` и доступный для записи временный каталог. Проверено на PHP 8.5.7, Windows 11, `memory_limit=128M`. Composer, GD, внешние программы и доступ к сети для работы кодека не требуются.
+Требуется репозиторий NiNa 1.3.0 и 64-битный PHP CLI 8.1+ со стандартными JSON, hash и SPL. Для тестов нужен `proc_open` и доступный для записи временный каталог. Проверено на PHP 8.5.7, Windows 11, `memory_limit=128M`. Composer, GD, внешние программы и доступ к сети для работы кодека не требуются.
 
 С версии 1.2.0 `.nina` обозначает бинарную модель, `.nimg` — изображение. Старые контейнеры с сигнатурой `NINA` декодер отклоняет. Для существующего растра выполните кодирование заново. Одного переименования файла недостаточно.
 
@@ -12,8 +12,8 @@
 
 ```sh
 D=examples/image_compression
-php "$D/generate.php" --out="$D/work/data" --seed=42
-php "$D/train.php" --data="$D/work/data" --model="$D/work/model.json" --profile=tiny --seed=42 --epochs=20 --batch=16 --rate=0.001
+php "$D/generate.php" --out="$D/work/data" --seed=97
+php "$D/train.php" --data="$D/work/data" --model="$D/work/model.json" --profile=tiny --seed=97 --epochs=20 --batch=16 --rate=0.001
 php "$D/encode.php" --model="$D/work/model.json" --input="$D/work/data/test/demo.pgm" --output="$D/work/demo.nimg"
 php "$D/decode.php" --model="$D/work/model.json" --input="$D/work/demo.nimg" --output="$D/work/restored.pgm"
 php "$D/evaluate.php" --model="$D/work/model.json" --data="$D/work/data/test" --out="$D/work/report.json"
@@ -23,8 +23,8 @@ php "$D/test.php"
 Windows, PowerShell или cmd, без переменных:
 
 ```powershell
-php examples/image_compression/generate.php --out=examples/image_compression/work/data --seed=42
-php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/model.json --profile=tiny --seed=42 --epochs=20 --batch=16 --rate=0.001
+php examples/image_compression/generate.php --out=examples/image_compression/work/data --seed=97
+php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/model.json --profile=tiny --seed=97 --epochs=20 --batch=16 --rate=0.001
 php examples/image_compression/encode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/data/test/demo.pgm --output=examples/image_compression/work/demo.nimg
 php examples/image_compression/decode.php --model=examples/image_compression/work/model.json --input=examples/image_compression/work/demo.nimg --output=examples/image_compression/work/restored.pgm
 php examples/image_compression/evaluate.php --model=examples/image_compression/work/model.json --data=examples/image_compression/work/data/test --out=examples/image_compression/work/report.json
@@ -38,12 +38,12 @@ php examples/image_compression/test.php
 Сравнение с `small` на тех же данных и отдельная полная проверка IC-T07:
 
 ```sh
-php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/small.json --profile=small --seed=42 --epochs=20 --batch=16 --rate=0.001
+php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/small.json --profile=small --seed=97 --epochs=20 --batch=16 --rate=0.001
 php examples/image_compression/evaluate.php --model=examples/image_compression/work/small.json --data=examples/image_compression/work/data/test --out=examples/image_compression/work/small.report.json
 php examples/image_compression/test.php --full
 ```
 
-`test.php` проверяет форматы, семь архитектур, метрики, ошибки CLI и короткое обучение на малой выборке. `--full` дополнительно обучает tiny с seed 42 в течение 20 эпох и требует снижения валидационной ошибки после квантования относительно исходной сети. Проверки создают и удаляют собственный временный каталог.
+`test.php` проверяет форматы, семь архитектур, метрики, ошибки CLI и короткое обучение на малой выборке. `--full` дополнительно обучает tiny с seed 97 в течение 20 эпох и требует снижения валидационной ошибки после квантования относительно исходной сети. Проверки создают и удаляют собственный временный каталог.
 
 ### Аргументы и файлы
 
@@ -73,7 +73,18 @@ php examples/image_compression/test.php --full
 
 Сеть обучается целиком на парах `[блок, блок]` без квантования. Один тренер и Adam сохраняются между эпохами. Файлы сортируются по пути. Перед первой эпохой MT19937 заново получает seed, перед каждой эпохой применяется перемешивание Фишера — Йетса к текущему порядку блоков. `loss` — средняя обучающая MSE в шкале 0…1. Для выбора модели используются округлённые пиксели 0…255 после квантования кода. Сохраняется первая эпоха с минимальной валидационной MSE. Начальная MSE и история находятся в соседнем `*.history.json`.
 
-При обучении `--model` с расширением `.json` выбирает JSON, `.nina` — NINA 1.0 FP64. Для разных запусков используйте разные основы имён, поскольку `model.json` и `model.nina` делят один `model.history.json`. Формат при загрузке определяется по содержимому. Для обеих моделей проверяются профиль, активации и ключи DNA: только последовательные списки с нуля. Двоичная модель ограничена 4 МиБ, 6 слоями, 1024 нейронами и 100 000 весами. В отчёт попадает seed из соседнего журнала, если совпадает идентификатор модели. `deep` выбирается явно через `--profile=deep`; полное обучение этого профиля не измерялось.
+При обучении `--model` с расширением `.json` выбирает JSON, `.nina` — NINA FP64. Для разных запусков используйте разные основы имён, поскольку `model.json` и `model.nina` делят один `model.history.json`. Формат при загрузке определяется по содержимому. Для обеих моделей проверяются профиль, активации и ключи DNA: только последовательные списки с нуля. Двоичная модель ограничена 4 МиБ, 6 слоями, 1024 нейронами и 100 000 весами. В отчёт попадает seed из соседнего журнала, если совпадает идентификатор модели. `deep` выбирается явно через `--profile=deep`; полное обучение этого профиля не измерялось.
+
+### Обучаемое смещение
+
+После генерации `work/data` из корня проекта:
+
+```sh
+php examples/image_compression/train.php --data=examples/image_compression/work/data --model=examples/image_compression/work/tiny-bias.nina --seed=97 --epochs=2 --bias
+php examples/image_compression/evaluate.php --data=examples/image_compression/work/data/test --model=examples/image_compression/work/tiny-bias.nina --out=examples/image_compression/work/tiny-bias-report.json
+```
+
+Флаг `--bias` включает нулевые обучаемые смещения во всех нейронах. Без него обучение идёт по прежней схеме. В журнале сохраняются `parameters.bias` и `peak_php_bytes` (пик PHP до публикации модели и журнала). Для парного сравнения используйте те же данные и seed, другое имя модели и опустите `--bias`. Начальные веса и прогнозы совпадают. У `tiny` файл NINA 1.1 больше на 1088 байт, у `wide-24` — на 1728. Нужен читатель 1.1; без смещений сохраняется NINA 1.0. Длина NIMG не меняется. [Протокол эксперимента](../../benchmarks/softmax-bias.md).
 
 После демонстрации из корня проекта можно сравнить два формата модели:
 
@@ -103,6 +114,8 @@ php examples/image_compression/decode.php --model=examples/image_compression/wor
 Целые числа без знака, big-endian. Длина файла `48 + ceil(W/B) × ceil(H/B) × K`. Для tiny изображения 1×1 и 8×8 занимают по 56 байт. Для малых растров заголовок может превысить экономию. Формат проверяет длину и идентификатор модели. Подмена одного байта полезной нагрузки без изменения длины не обнаруживается.
 
 ## Результаты локального эксперимента
+
+В NiNa 1.3.0 генератор и тренер по умолчанию используют `--seed=97`. При этом значении полный тест `tiny` за 20 эпох снизил validation MSE с 5471,32 до 2300,01. Исторические таблицы ниже получены с seed 42. Для их воспроизведения задайте прежний seed и при генерации, и при обучении.
 
 NiNa 1.1.0, PHP 8.5.7 CLI x64, Windows 11, JIT выключен. Параметры из демонстрации. В обоих случаях лучшая эпоха — 20. Оценка на одних и тех же восьми тестовых изображениях, 8192 пикселя.
 
@@ -192,7 +205,7 @@ NiNa 1.1.0, PHP 8.5.7 CLI x64, Windows 11, JIT выключен. Парамет�
 $d = 'examples/image_compression'
 $e = "$d/work/epochs100"
 foreach ($p in 'tiny','small','balanced','wide') {
-    php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M "$d/train.php" --data="$d/work/data" --model="$e/$p.json" --profile=$p --seed=42 --epochs=100 --batch=16 --rate=0.001
+    php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M "$d/train.php" --data="$d/work/data" --model="$e/$p.json" --profile=$p --seed=97 --epochs=100 --batch=16 --rate=0.001
     if ($LASTEXITCODE) { throw $p }
     foreach ($s in 'validation','test') {
         php -d opcache.enable_cli=0 "$d/evaluate.php" --model="$e/$p.json" --data="$d/work/data/$s" --out="$e/$p.$s.json"
@@ -205,7 +218,7 @@ foreach ($p in 'tiny','small','balanced','wide') {
 
 ```sh
 initial=$(mktemp) || exit 1
-php -r 'require "codec.php"; file_put_contents($argv[1], NinaImage\buildNetwork("wide", 42)->Json());' "$initial" &&
+php -r 'require "codec.php"; file_put_contents($argv[1], NinaImage\buildNetwork("wide", 97)->Json());' "$initial" &&
 php evaluate.php --model="$initial" --data=work/data/test --out=work/epochs100/wide.initial-test.json
 rm -- "$initial"
 ```
@@ -213,7 +226,7 @@ rm -- "$initial"
 ## Расширенный набор
 
 ```sh
-php examples/image_compression/generate.php --out=examples/image_compression/work/expanded/data --seed=42 --expanded
+php examples/image_compression/generate.php --out=examples/image_compression/work/expanded/data --seed=97 --expanded
 ```
 
 | Выборка | По умолчанию | `--expanded` | Блоков 8×8 в расширенной выборке |
@@ -226,13 +239,13 @@ php examples/image_compression/generate.php --out=examples/image_compression/wor
 
 Для контроля сохраните `work/data/test` с восемью исходными файлами. Режим `--expanded` откажется заменять каталог с манифестом обычного набора даже при `--force`. Для повторной генерации в том же расширенном каталоге добавьте `--force`. Флаг не принимает значения. Модели, результаты и данные в `work/expanded/` можно удалить отдельно от прежнего эксперимента.
 
-После генерации обоих наборов с `--seed=42` выполните в PowerShell из корня проекта:
+После генерации обоих наборов с `--seed=97` выполните в PowerShell из корня проекта:
 
 ```powershell
 $d = 'examples/image_compression'
 $e = "$d/work/expanded"
 foreach ($p in 'balanced','wide-16','wide-24','wide') {
-    php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M "$d/train.php" --data="$e/data" --model="$e/$p.json" --profile=$p --seed=42 --epochs=100 --batch=16 --rate=0.001
+    php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M "$d/train.php" --data="$e/data" --model="$e/$p.json" --profile=$p --seed=97 --epochs=100 --batch=16 --rate=0.001
     if ($LASTEXITCODE) { throw $p }
     foreach ($s in 'validation','test','control') {
         $dir = if ($s -eq 'control') { "$d/work/data/test" } else { "$e/data/$s" }
@@ -264,7 +277,7 @@ foreach ($p in 'balanced','wide-16','wide-24','wide') {
 ## Перераспределение 768 обучающих изображений
 
 ```sh
-php examples/image_compression/generate.php --rebalanced --seed=42 --out=examples/image_compression/work/rebalanced/data
+php examples/image_compression/generate.php --rebalanced --seed=97 --out=examples/image_compression/work/rebalanced/data
 ```
 
 Для обучения укажите `--data=examples/image_compression/work/rebalanced/data` и новое имя модели. Генератор создаёт 864 PGM. По сравнению с `--augmented` меняется только `train/`:
@@ -285,8 +298,8 @@ php examples/image_compression/generate.php --rebalanced --seed=42 --out=example
 Из корня проекта (PowerShell или POSIX shell):
 
 ```sh
-php examples/image_compression/generate.php --augmented --seed=42 --out=examples/image_compression/work/augmented/data
-php examples/image_compression/train.php --data=examples/image_compression/work/augmented/data --model=examples/image_compression/work/augmented/smoke.json --profile=wide-24 --seed=42 --epochs=1 --batch=16 --rate=0.001
+php examples/image_compression/generate.php --augmented --seed=97 --out=examples/image_compression/work/augmented/data
+php examples/image_compression/train.php --data=examples/image_compression/work/augmented/data --model=examples/image_compression/work/augmented/smoke.json --profile=wide-24 --seed=97 --epochs=1 --batch=16 --rate=0.001
 ```
 
 Генератор выводит `864 PGM`. Из них **768** используются для обучения, 32 для валидации, 32 для теста. Ещё 32 новых изображения в `holdout/` зарезервированы для независимой итоговой оценки. При одинаковом seed первые 256 обучающих изображений и все файлы `validation/` и `test/` воспроизводят `--expanded` побайтно. Прежние восемь контрольных изображений остаются в `work/data/test/`.

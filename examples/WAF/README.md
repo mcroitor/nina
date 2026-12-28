@@ -1,22 +1,25 @@
 # 🛡️ NiNa Neural Web Application Firewall (WAF)
 
-A multi-class HTTP request & payload threat classifier built with the **NiNa Neural Network Library** using the **`24 → 32 → 16 → 5` baseline architecture** (`1,360` trainable weights).
+NiNa 1.3.0: обучение с `seed=97`, CrossEntropy и обучаемым смещением каждого нейрона. Выход Softmax нормирован по классам. Сохранённые модели предыдущей версии доступны для прогнозирования.
+
+
+A multi-class HTTP request & payload threat classifier built with the **NiNa Neural Network Library** using the **`23 → 32 → 16 → 5` baseline architecture** (`1,328` trainable weights).
 
 ---
 
-## 🏗️ Network Architecture (`24 → 32 → 16 → 5`)
+## 🏗️ Network Architecture (`23 → 32 → 16 → 5`)
 
 | Layer | Neurons | Inputs / Neuron | Weights | Activation | Role |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Input** | `24` | — | — | — | Normalized `[0, 1]` statistical, structural & lexical signals + bias |
-| **Hidden 1** | `32` | `24` | `768` | `Tanh` | Non-linear feature conjunction detectors |
+| **Input** | `23` | — | — | — | Normalized `[0, 1]` statistical, structural & lexical signals |
+| **Hidden 1** | `32` | `23` | `736` | `Tanh` | Non-linear feature conjunction detectors |
 | **Hidden 2** | `16` | `32` | `512` | `Tanh` | High-level attack representation compression |
-| **Output** | `5` | `16` | `80` | `Sigmoid` | Threat class probabilities (`BENIGN`, `SQLI`, `XSS`, `LFI`, `RCE`) |
-| **Total** | **`53`** | — | **`1,360`** | — | `~32 KB` serialized JSON, `~0.15 ms` inference in PHP |
+| **Output** | `5` | `16` | `80` | `Softmax` | Threat class probabilities (`BENIGN`, `SQLI`, `XSS`, `LFI`, `RCE`) |
+| **Total** | **`53`** | — | **`1,328`** | — | 53 biases, 1,381 trainable parameters |
 
 ---
 
-## 🔍 24 Extracted Features (`extractWafFeatures`)
+## 🔍 23 Extracted Features (`extractWafFeatures`)
 
 1. **Statistical & Encoding (`f[0]–f[5]`):** Log-normalized length, Shannon byte entropy, special-character density, URL/hex/HTML-entity encoding ratio, digit ratio, uppercase ratio.
 2. **Structural Delimiters (`f[6]–f[10]`):** Quote density (`'`, `"`), angle brackets (`<`, `>`), SQL/script comment tokens (`--`, `/*`, `#`), directory traversal sequences (`../`, `..\`), shell chaining operators (`;`, `|`, `&&`, `` ` ``, `$(`).
@@ -26,7 +29,6 @@ A multi-class HTTP request & payload threat classifier built with the **NiNa Neu
    * **LFI (`f[17]–f[18]`):** Sensitive Unix files (`/etc/passwd`, `/proc/self`), Windows/PHP stream wrappers (`win.ini`, `php://filter`, `%00`).
    * **RCE (`f[19]–f[21]`):** Shell binaries (`/bin/sh`, `cmd.exe`, `powershell`), recon commands (`whoami`, `uname`, `curl`, `wget`), subshell/redirection syntax (`$IFS`, `2>&1`).
    * **Benign Structure (`f[22]`):** Structural cleanliness score.
-4. **Bias (`f[23]`):** Constant `1.0`.
 
 ---
 

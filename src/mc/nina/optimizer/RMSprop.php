@@ -18,16 +18,15 @@ use mc\nina\exception\ComputationException;
  * @author Mihail Croitor
  * @version 1.0.0
  */
-class RMSprop extends AbstractOptimizer
+class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
 {
+    use ParameterUpdates;
     private float $alpha;
     private float $epsilon;
     private float $momentum;
 
-    /** @var array<string, array<float>> Moving average of squared gradients */
-    private array $v = [];
-    /** @var array<string, array<float>> Momentum buffer */
-    private array $momentumBuffer = [];
+    private \WeakMap $v;
+    private \WeakMap $momentumBuffer;
 
     /**
      * @param float $alpha Smoothing constant / decay factor (default 0.99)
@@ -44,6 +43,8 @@ class RMSprop extends AbstractOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
+        $this->v = new \WeakMap();
+        $this->momentumBuffer = new \WeakMap();
         $this->setAlpha($alpha);
         $this->setEpsilon($epsilon);
         $this->setMomentum($momentum);
@@ -93,7 +94,7 @@ class RMSprop extends AbstractOptimizer
         return $this->momentum;
     }
 
-    public function update(Cell $cell, array $gradients, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
     {
         $this->validateLearningRate($learningRate);
 
@@ -104,27 +105,32 @@ class RMSprop extends AbstractOptimizer
             throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
         }
 
-        $cellKey = $cell->GetName();
+        $cellKey = $cell;
+        $width = $size;
+        $size += (int)($db !== null);
 
         if (!isset($this->v[$cellKey])) {
             $this->v[$cellKey] = array_fill(0, $size, 0.0);
-            if ($this->momentum > 0.0) {
-                $this->momentumBuffer[$cellKey] = array_fill(0, $size, 0.0);
-            }
+        }
+        if ($this->momentum > 0.0 && !isset($this->momentumBuffer[$cellKey])) {
+            $this->momentumBuffer[$cellKey] = array_fill(0, $size, 0.0);
         }
 
         $deltas = [];
         for ($i = 0; $i < $size; $i++) {
-            if (!is_numeric($gradients[$i])) {
+            $gradient = $i === $width ? $db : $gradients[$i];
+            if (!is_numeric($gradient)) {
                 throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
             }
-            $g = (float)$gradients[$i];
+            $g = (float)$gradient;
             if (!is_finite($g)) {
                 throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
             }
 
             // Apply regularization (L1 / L2)
-            $g = $this->applyRegularization($g, $dna[$i]);
+            if ($i < $width) {
+                $g = $this->applyRegularization($g, $dna[$i]);
+            }
 
             // Update moving average of squared gradients: v = alpha * v + (1 - alpha) * g^2
             $this->v[$cellKey][$i] = $this->alpha * $this->v[$cellKey][$i] + (1.0 - $this->alpha) * ($g * $g);
@@ -142,12 +148,18 @@ class RMSprop extends AbstractOptimizer
         }
 
         unset($dna); // Release the read snapshot before writing to the cell.
-        $cell->applyDeltas($deltas);
+        $this->commitDeltas($cell, $deltas);
     }
 
     public function reset(): void
     {
-        $this->v = [];
-        $this->momentumBuffer = [];
+        $this->v = new \WeakMap();
+        $this->momentumBuffer = new \WeakMap();
+    }
+
+    public function __clone()
+    {
+        $this->v = clone $this->v;
+        $this->momentumBuffer = clone $this->momentumBuffer;
     }
 }

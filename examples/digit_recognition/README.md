@@ -1,5 +1,8 @@
 # 🔢 Multi-Class Digit Recognition (0–9)
 
+NiNa 1.3.0: обучение с `seed=97`, CrossEntropy и обучаемым смещением каждого нейрона. Выход Softmax нормирован по классам. Сохранённые модели предыдущей версии доступны для прогнозирования.
+
+
 This example demonstrates **10-class digit classification (`0–9`)** on `5×7` pixel bitmaps using a **heterogeneous neural network** built with the NiNa library.
 
 ---
@@ -9,7 +12,7 @@ This example demonstrates **10-class digit classification (`0–9`)** on `5×7` 
 * **Heterogeneous Network Architecture:**
   * **Input:** `35` pixels (`5×7` bitmap grid)
   * **Hidden Layer:** `24` neurons with `Tanh` activation (`XavierInitializer`)
-  * **Output Layer:** `10` neurons with `Sigmoid` activation (one-hot encoded classes `0–9`)
+  * **Output Layer:** `10` neurons with `Softmax` activation (one-hot encoded classes `0–9`)
 * **Adaptive Optimization:** Trained with `BackpropagationTrainer`, `Adam` optimizer, and `StepDecaySchedule`.
 * **Multi-Font & Noise Robustness:** Trained on canonical bitmaps, alternative LCD/7-segment font variants, and noisy samples.
 * **Visual CLI Inspector:** Displays `5×7` ASCII sprites (`██`, `▒▒`, `··`) and a 10-class activation bar chart.

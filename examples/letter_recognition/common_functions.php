@@ -25,6 +25,17 @@ function loadConfig(string $configPath = __DIR__ . '/config.json'): array {
         throw new Exception("Ошибка парсинга JSON: " . json_last_error_msg());
     }
     
+    $arch = $config['model']['architecture'] ?? [];
+    if (($arch['input_size'] ?? null) !== 64 || !is_array($arch['hidden_sizes'] ?? null)
+        || !is_string($arch['activation_function'] ?? null)) {
+        throw new InvalidArgumentException('Для спрайта 8×8 нужны input_size=64, hidden_sizes и activation_function');
+    }
+    foreach ($arch['hidden_sizes'] as $width) {
+        if (!is_int($width) || $width <= 0) {
+            throw new InvalidArgumentException('Ширина скрытого слоя должна быть положительным целым числом');
+        }
+    }
+    mt_srand(97);
     return $config;
 }
 
@@ -148,9 +159,9 @@ function prepareTrainingDataFromConfig(array $config): array {
         $patternIndex = $i % $positiveVariations;
         $basePattern = $letterPatterns['a'][$patternIndex];
         $noisyPattern = addNoise($basePattern, $dataset['training_noise_level']);
-        $adjustedPattern = adjustInputToLayerSize($noisyPattern, $model['architecture']['layer_size']);
+        $adjustedPattern = adjustInputToLayerSize($noisyPattern, $model['architecture']['input_size']);
         
-        $target = array_fill(0, $model['architecture']['layer_size'], $model['output']['target_positive']);
+        $target = [$model['output']['target_positive']];
         
         $trainingData[] = [
             'input' => $adjustedPattern,
@@ -180,8 +191,8 @@ function prepareTrainingDataFromConfig(array $config): array {
             $label = 'random_pattern';
         }
         
-        $adjustedPattern = adjustInputToLayerSize($noisyPattern, $model['architecture']['layer_size']);
-        $target = array_fill(0, $model['architecture']['layer_size'], $model['output']['target_negative']);
+        $adjustedPattern = adjustInputToLayerSize($noisyPattern, $model['architecture']['input_size']);
+        $target = [$model['output']['target_negative']];
         
         $trainingData[] = [
             'input' => $adjustedPattern,
@@ -282,8 +293,9 @@ function createActivationFunction(string $name): \mc\nina\activation\ActivationF
         case 'softmax':
             return new \mc\nina\activation\Softmax();
         case 'relu':
-        default:
             return new \mc\nina\activation\ReLU();
+        default:
+            throw new InvalidArgumentException("Неизвестная активация: $name");
     }
 }
 
@@ -321,9 +333,8 @@ function printConfigInfo(array $config, array $trainingData): void {
     echo "=======================\n";
     echo "🏗️  Архитектура:\n";
     echo "   └ Входной размер: {$model['architecture']['input_size']}\n";
-    echo "   └ Количество слоев: {$model['architecture']['layers']}\n";
-    echo "   └ Размер слоя: {$model['architecture']['layer_size']}\n";
-    echo "   └ Функция активации: {$model['architecture']['activation_function']}\n";
+    echo "   └ Скрытые слои: " . implode(' → ', $model['architecture']['hidden_sizes']) . "\n";
+    echo "   └ Активация: {$model['architecture']['activation_function']}, выход: 1 Sigmoid\n";
     echo "   └ Порог классификации: {$model['output']['threshold']}\n\n";
     
     echo "📊 Информация о датасете:\n";
@@ -389,7 +400,7 @@ function testNetworkUnified($network, array $config): array {
     
     $testNoise = $config['dataset']['test_noise_level'];
     $threshold = $config['model']['output']['threshold'];
-    $layerSize = $config['model']['architecture']['layer_size'];
+    $layerSize = $config['model']['architecture']['input_size'];
     
     $testCases = [
         ['name' => '🅰️  Буква а (основная)', 'pattern' => createLetterA(), 'expected' => true],
@@ -494,7 +505,10 @@ function saveModel($network, string $filename, array $config): void {
     }
     
     $fullPath = $modelDir . $filename;
-    file_put_contents($fullPath, $network->Json());
+    $json = $network->Json();
+    if (file_put_contents($fullPath, $json) !== strlen($json)) {
+        throw new RuntimeException("Ошибка записи $fullPath");
+    }
     echo "💾 Модель сохранена: $fullPath\n\n";
 }
 
@@ -504,8 +518,10 @@ function saveModel($network, string $filename, array $config): void {
 function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Network {
     $model = $config['model'];
     $outputConfig = $config['output'];
-    $activationName = $model['architecture']['activation_function'] ?? 'sigmoid';
+    $activationName = $model['architecture']['activation_function'];
     $activation = createActivationFunction($activationName);
+    $sizes = [...$model['architecture']['hidden_sizes'], 1];
+    $inputSize = $model['architecture']['input_size'];
     
     // Определяем полный путь к модели
     $modelDir = resolveModelDirectory($config);
@@ -517,22 +533,44 @@ function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Net
         try {
             $modelJson = file_get_contents($fullPath);
             $network = \mc\nina\Network::Load($modelJson);
+            if ($network->GetNrLayers() !== count($sizes)) {
+                throw new RuntimeException('Несовместимое число слоёв');
+            }
+            $width = $inputSize;
+            foreach ($sizes as $i => $size) {
+                $layer = $network->GetLayer($i);
+                $type = $i === count($sizes) - 1 ? 'sigmoid' : $activation->getName();
+                if ($layer->GetSize() !== $size) {
+                    throw new RuntimeException("Несовместимая ширина слоя $i");
+                }
+                foreach ($layer->cellsInOrder() as $cell) {
+                    if ($cell->GetSize() !== $width || $cell->getBias() === null ||
+                        $cell->GetActivationFunction()->getName() !== $type) {
+                        throw new RuntimeException("Несовместимый нейрон слоя $i");
+                    }
+                }
+                $width = $size;
+            }
             echo "✅ Модель успешно загружена!\n\n";
             return $network;
         } catch (Exception $e) {
-            echo "⚠️  Ошибка загрузки модели: " . $e->getMessage() . "\n";
-            echo "🔄 Создаем новую модель...\n\n";
+            throw new RuntimeException("Не удалось продолжить обучение $fullPath: " . $e->getMessage(), 0, $e);
         }
     }
     
     // Создаем новую модель с заданной функцией активации и инициализацией весов Xavier
     echo "🆕 Создание новой модели...\n";
-    $network = \mc\nina\Network::Create(
-        $model['name'], 
-        $model['architecture']['layers'], 
-        $model['architecture']['layer_size'],
-        $activation
-    );
+    $layers = [];
+    foreach ($sizes as $i => $size) {
+        $fn = $i === count($sizes) - 1 ? new \mc\nina\activation\Sigmoid() : $activation;
+        $cells = [];
+        for ($j = 0; $j < $size; ++$j) {
+            $cells[] = Cell::Create("c{$i}_$j", $inputSize, 0.0, $fn, true);
+        }
+        $layers[] = new Layer("layer_$i", $cells);
+        $inputSize = $size;
+    }
+    $network = new Network($model['name'], $layers);
     $network->initializeWeights(new \mc\nina\initializer\XavierInitializer());
     echo "✅ Новая модель создана!\n\n";
     

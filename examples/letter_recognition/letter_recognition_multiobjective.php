@@ -182,7 +182,7 @@ try {
             new \mc\nina\optimizer\Adam()
         );
         
-        $backpropData = prepareBackpropData($trainingData, $model['architecture']['layer_size']);
+        $backpropData = prepareBackpropData($trainingData, 1);
         $epochLosses = $finalTrainer->trainBatch(
             $backpropData, 
             $multiobjective['final_bp_epochs'], 
@@ -250,9 +250,8 @@ try {
         (($finalAccuracy > 0.8 && $finalRobustness > 0.7) ? "ДОСТИГНУТ" : "ТРЕБУЕТ НАСТРОЙКИ") . "\n";
 
 } catch (\Throwable $e) {
-    echo "❌ Ошибка: " . $e->getMessage() . "\n";
-    echo "Класс: " . get_class($e) . "\n";
-    echo "Файл: " . $e->getFile() . ":" . $e->getLine() . "\n";
+    fwrite(STDERR, "Ошибка: " . $e->getMessage() . "\\n");
+    exit(1);
 }
 
 // Вспомогательные функции для многокритериальной оптимизации

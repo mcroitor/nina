@@ -3,7 +3,7 @@
 /**
  * NiNa Web Application Firewall (WAF) - Training & Benchmark Script
  *
- * Trains the 24 -> 32 -> 16 -> 5 baseline neural network (1,360 weights)
+ * Trains the 23 -> 32 -> 16 -> 5 baseline neural network (1,328 weights)
  * to classify HTTP payloads into 5 threat categories:
  *   [0] BENIGN, [1] SQLI, [2] XSS, [3] LFI, [4] RCE
  *
@@ -14,23 +14,24 @@
 require_once __DIR__ . '/waf_common.php';
 
 use mc\nina\BackpropagationTrainer;
-use mc\nina\loss\MeanSquaredError;
+use mc\nina\loss\CrossEntropy;
 use mc\nina\optimizer\Adam;
 use mc\nina\schedule\PlateauSchedule;
 
 echo "\n======================================================================\n";
-echo "   🛡️  NiNa Neural WAF — Threat Classifier Training (24 → 32 → 16 → 5)\n";
+echo "   🛡️  NiNa Neural WAF — Threat Classifier Training (23 → 32 → 16 → 5)\n";
 echo "======================================================================\n\n";
 
 try {
+    mt_srand(97);
     $startTime = microtime(true);
 
-    // 1. Create baseline 24 -> 32 -> 16 -> 5 network
+    // 1. Create baseline 23 -> 32 -> 16 -> 5 network
     $network = createWafNetwork([32, 16]);
     $archStats = getNetworkArchitectureStats($network);
 
     echo "🏗️  Network Architecture Breakdown:\n";
-    echo "   • Input Dimension: " . WAF_INPUT_SIZE . " normalized features (statistical + lexical + bias)\n";
+    echo "   • Input Dimension: " . WAF_INPUT_SIZE . " normalized features (statistical + lexical)\n";
     foreach ($archStats['layer_breakdown'] as $idx => $layerInfo) {
         echo sprintf(
             "   • Layer %d (%-14s): %2d neurons × %2d inputs = %4d weights (%s)\n",
@@ -70,7 +71,7 @@ try {
     $schedule = new PlateauSchedule(0.5, 5, 1e-4, 0.0005);
     $trainer = new BackpropagationTrainer(
         $network,
-        new MeanSquaredError(),
+        new CrossEntropy(),
         0.02,
         $optimizer,
         $schedule
@@ -107,7 +108,7 @@ try {
     echo "\n✅ Training Complete!\n";
     echo "======================================================================\n";
     echo sprintf("   • Epochs used:          %d / %d\n", $epochsUsed, $maxEpochs);
-    echo sprintf("   • Initial → Final MSE:  %.6f → %.6f\n", $epochLosses[0], $finalLoss);
+    echo sprintf("   • Initial → Final CrossEntropy:  %.6f → %.6f\n", $epochLosses[0], $finalLoss);
     echo sprintf("   • Training Accuracy:    %d/%d (%.1f%%)\n", $trainEval['correct'], $trainEval['total'], $trainEval['accuracy'] * 100);
     echo sprintf("   • Unseen Test Accuracy: %d/%d (%.1f%%)\n", $testEval['correct'], $testEval['total'], $testEval['accuracy'] * 100);
     echo sprintf("   • Training Time:        %.2f sec\n", $trainTime);

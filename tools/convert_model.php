@@ -58,7 +58,7 @@ function importJson(string $path): Network
             throw new RuntimeException('Ожидаются нейроны');
         }
         foreach ($layer['cells'] as $cell) {
-            fields($cell, ['name', 'dna'], ['activation']);
+            fields($cell, ['name', 'dna'], ['activation', 'bias']);
             if (array_key_exists('activation', $cell) && (!is_string($cell['activation'])
                 || !in_array(strtolower($cell['activation']), ['relu', 'sigmoid', 'tanh', 'softmax'], true))) {
                 throw new RuntimeException('Неизвестная активация');
@@ -93,7 +93,15 @@ function exportJson(Network $network): string
     $lostZero = false;
     foreach ($network->layersInOrder() as $i => $layer) {
         foreach ($layer->cellsInOrder() as $j => $cell) {
-            $dna = $copy->GetLayer($i)->GetCell($j)->GetDna();
+            $restored = $copy->GetLayer($i)->GetCell($j);
+            $bias = $cell->getBias();
+            if ($bias !== $restored->getBias()) {
+                throw new RuntimeException('JSON изменяет смещение');
+            }
+            if ($bias === 0.0 && pack('e', $bias) !== pack('e', $restored->getBias())) {
+                $lostZero = true;
+            }
+            $dna = $restored->GetDna();
             if ($dna !== $cell->GetDna()) {
                 throw new RuntimeException('JSON изменяет веса или ключи DNA');
             }

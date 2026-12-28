@@ -18,8 +18,11 @@ use mc\nina\exception\TrainingException;
 use mc\nina\exception\ComputationException;
 use mc\nina\exception\NetworkException;
 use mc\nina\loss\LossFunction;
+use mc\nina\activation\Softmax;
+use mc\nina\loss\CrossEntropy;
 use mc\nina\loss\MeanSquaredError;
 use mc\nina\optimizer\Optimizer;
+use mc\nina\optimizer\BiasAwareOptimizer;
 use mc\nina\optimizer\SGD;
 use mc\nina\schedule\LearningRateSchedule;
 use mc\nina\schedule\ConstantSchedule;
@@ -108,6 +111,8 @@ class BackpropagationTrainer
 
     /** Only a complete forward pass can supply inputs for a weight update. */
     private bool $forwardCacheValid = false;
+    private array $lastPrediction = [];
+    private bool $fusedOutput = false;
     
     /**
      * Loss function for computing gradients
@@ -475,10 +480,16 @@ class BackpropagationTrainer
      * 
      * @param array<float> &$gradients
      */
-    private function applyGradientClipping(array &$gradients): void
+    private function applyGradientClipping(array &$gradients, ?float &$db = null): void
     {
+        if ($db !== null && !is_finite($db)) {
+            throw ComputationException::invalidNumericalValue($db, 'bias gradient');
+        }
         if ($this->clipValue !== null && $this->clipValue > 0.0) {
             $c = $this->clipValue;
+            if ($db !== null) {
+                $db = max(-$c, min($c, $db));
+            }
             for ($i = 0; $i < count($gradients); $i++) {
                 if ($gradients[$i] > $c) {
                     $gradients[$i] = $c;
@@ -493,11 +504,42 @@ class BackpropagationTrainer
             foreach ($gradients as $g) {
                 $sumSq += $g * $g;
             }
-            $norm = sqrt($sumSq);
-            if ($norm > $this->clipNorm && $norm > 1e-12) {
-                $scale = $this->clipNorm / $norm;
+            if ($db !== null) {
+                $sumSq += $db * $db;
+            }
+            // Preserve ordinary rounding; rescale when squaring loses the magnitude.
+            if (!is_finite($sumSq) || $sumSq < PHP_FLOAT_MIN) {
+                $max = abs($db ?? 0.0);
+                foreach ($gradients as $g) {
+                    if (!is_finite($g)) {
+                        throw ComputationException::invalidNumericalValue($g, 'weight gradient');
+                    }
+                    $max = max($max, abs($g));
+                }
+                if ($max === 0.0) {
+                    return;
+                }
+                $sumSq = (($db ?? 0.0) / $max) ** 2;
+                foreach ($gradients as $g) {
+                    $sumSq += ($g / $max) ** 2;
+                }
+                $limit = $this->clipNorm / sqrt($sumSq);
+                $norm = $max;
+            } else {
+                $limit = $this->clipNorm;
+                $norm = sqrt($sumSq);
+            }
+            if ($norm > $limit) {
+                $scale = $limit / $norm;
+                // A subnormal ratio can lose significant bits or round to zero.
+                $normalizeFirst = $scale < PHP_FLOAT_MIN;
+                if ($db !== null) {
+                    $db = $normalizeFirst ? ($db / $norm) * $limit : $db * $scale;
+                }
                 for ($i = 0; $i < count($gradients); $i++) {
-                    $gradients[$i] *= $scale;
+                    $gradients[$i] = $normalizeFirst
+                        ? ($gradients[$i] / $norm) * $limit
+                        : $gradients[$i] * $scale;
                 }
             }
         }
@@ -619,6 +661,16 @@ class BackpropagationTrainer
                 $currentInput = $layer->forwardPassForTraining($currentInput, $layerIndex);
             }
             
+            $this->lastPrediction = $currentInput;
+            $this->fusedOutput = $this->lossFunction::class === CrossEntropy::class;
+            if ($this->fusedOutput) {
+                for ($i = 0; $i < $numCells; ++$i) {
+                    if ($layer->GetCell($i)->GetActivationFunction()::class !== Softmax::class) {
+                        $this->fusedOutput = false;
+                        break;
+                    }
+                }
+            }
             $this->forwardCacheValid = true;
             return $currentInput;
         } catch (\Throwable $e) {
@@ -682,6 +734,14 @@ class BackpropagationTrainer
             );
         }
 
+        $this->checkOptimizer();
+        // A manually edited or cleared hidden cell must fail before the first output update.
+        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
+            $cachedLayer = $this->network->GetLayer($l);
+            for ($c = 0; $c < $cachedLayer->GetSize(); ++$c) {
+                $cachedLayer->GetCell($c)->getLastActivation();
+            }
+        }
         try {
             // Get network layers (we'll process them in reverse order)
             $numLayers = $this->network->GetNrLayers();
@@ -691,7 +751,8 @@ class BackpropagationTrainer
             }
 
             // Compute loss gradient (derivative of loss w.r.t. predicted output)
-            $lossGradient = $this->lossFunction->derivative($predicted, $expected);
+            $lossGradient = $this->outputGradient($predicted, $expected);
+            $this->forwardCacheValid = false;
             
             if (count($lossGradient) !== count($predicted)) {
                 throw ComputationException::invalidNumericalValue(
@@ -724,19 +785,13 @@ class BackpropagationTrainer
                 
                 $nextGradient = null;
                 
+                $deltas = $this->layerDeltas($layer, $currentGradient, $layerIndex === $numLayers - 1);
                 // Process each cell in the current layer
                 for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
                     try {
                         $cell = $layer->GetCell($cellIndex);
                         
-                        // Get the error signal for this cell
-                        $cellErrorSignal = $currentGradient[$cellIndex];
-                        
-                        // Compute activation derivative for this cell
-                        $activationDerivative = $cell->getActivationDerivative();
-                        
-                        // Local gradient = error signal * activation derivative
-                        $localGradient = $cellErrorSignal * $activationDerivative;
+                        $localGradient = $deltas[$cellIndex];
                         
                         // Get cached inputs for weight gradient computation
                         $cellInputs = $cell->getLastInputs();
@@ -746,7 +801,8 @@ class BackpropagationTrainer
                         foreach ($cellInputs as $input) {
                             $weightGradients[] = $localGradient * $input;
                         }
-                        $this->applyGradientClipping($weightGradients);
+                        $db = $cell->getBias() === null ? null : $localGradient;
+                        $this->applyGradientClipping($weightGradients, $db);
                         
                         // For hidden layers, compute gradients for previous layer BEFORE updating weights
                         if ($layerIndex > 0) {
@@ -769,7 +825,7 @@ class BackpropagationTrainer
                         }
                         
                         // Apply weight updates via optimizer
-                        $this->optimizer->update($cell, $weightGradients, $this->learningRate);
+                        $this->applyUpdate($cell, $weightGradients, $db);
                         
                     } catch (\Exception $e) {
                         throw NetworkException::incompatibleOperation(
@@ -806,9 +862,106 @@ class BackpropagationTrainer
      */
     public function computeGradients(array $input, array $expected): array
     {
-        $gradients = [];
-        $this->writeGradientsFromCache($this->forwardPass($input), $expected, $gradients, false);
-        return $gradients;
+        return $this->computeParameterGradients($input, $expected)['weights'];
+    }
+
+    public function computeParameterGradients(array $input, array $expected): array
+    {
+        $weights = $biases = [];
+        $this->writeGradientsFromCache($this->forwardPass($input), $expected, $weights, $biases, false);
+        return compact('weights', 'biases');
+    }
+
+    private function checkOptimizer(): void
+    {
+        $optimizer = $this->optimizer;
+        if ($optimizer instanceof BiasAwareOptimizer) {
+            if (in_array($optimizer::class, [SGD::class, optimizer\Adam::class, optimizer\RMSprop::class], true)) {
+                return;
+            }
+            $single = (new \ReflectionMethod($optimizer, 'update'))->getDeclaringClass()->getName();
+            $joint = (new \ReflectionMethod($optimizer, 'updateWithBias'))->getDeclaringClass()->getName();
+            if (!is_subclass_of($single, $joint)) {
+                return;
+            }
+        }
+        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
+            $layer = $this->network->GetLayer($l);
+            for ($c = 0; $c < $layer->GetSize(); ++$c) {
+                if ($layer->GetCell($c)->getBias() !== null) {
+                    throw NetworkException::incompatibleOperation('bias', 'Optimizer must implement updateWithBias');
+                }
+            }
+        }
+    }
+
+    private function applyUpdate(Cell $cell, array $weights, ?float $bias): void
+    {
+        foreach ($weights as $i => $value) {
+            if (!is_finite($value)) {
+                throw ComputationException::invalidNumericalValue($value, "weight gradient $i");
+            }
+        }
+        if ($bias === null) {
+            $this->optimizer->update($cell, $weights, $this->learningRate);
+        } else {
+            $this->optimizer->updateWithBias($cell, $weights, $bias, $this->learningRate);
+        }
+    }
+
+    public function lossFromLastForward(array $expected): float
+    {
+        if (!$this->forwardCacheValid) {
+            throw NetworkException::incompatibleOperation('loss', 'A fresh forward pass is required');
+        }
+        return $this->fusedOutput
+            ? $this->logitLoss($this->lastPrediction, $expected)[0]
+            : $this->lossFunction->calculate($this->lastPrediction, $expected);
+    }
+
+    private function logitLoss(array $predicted, array $expected): array
+    {
+        $layer = $this->network->GetLayer($this->network->GetNrLayers() - 1);
+        $logits = [];
+        for ($i = 0; $i < $layer->GetSize(); ++$i) {
+            $cell = $layer->GetCell($i);
+            if (!is_numeric($predicted[$i] ?? null) || !is_finite((float)$predicted[$i])
+                || (float)$predicted[$i] !== $this->lastPrediction[$i]
+                || $cell->getLastActivation() !== $this->lastPrediction[$i]) {
+                throw NetworkException::incompatibleOperation('Softmax', 'Prediction differs from cache');
+            }
+            $logits[] = $cell->getLastWeightedSum();
+        }
+        return $this->lossFunction->fromLogits($logits, $predicted, $expected);
+    }
+
+    private function outputGradient(array $predicted, array $expected): array
+    {
+        return $this->fusedOutput ? $this->logitLoss($predicted, $expected)[1]
+            : $this->lossFunction->derivative($predicted, $expected);
+    }
+
+    /** Compute J^T g for all Softmax positions together, without allocating J. */
+    private function layerDeltas(Layer $layer, array $gradient, bool $output): array
+    {
+        if ($output && $this->fusedOutput) {
+            return $gradient;
+        }
+        $group = $deltas = [];
+        $dot = 0.0;
+        for ($i = 0; $i < $layer->GetSize(); ++$i) {
+            $cell = $layer->GetCell($i);
+            if ($cell->GetActivationFunction()::class === Softmax::class) {
+                $group[$i] = $cell->getLastActivation();
+                $dot += $gradient[$i] * $group[$i];
+            } else {
+                $deltas[$i] = $gradient[$i] * $cell->getActivationDerivative();
+            }
+        }
+        foreach ($group as $i => $p) {
+            $deltas[$i] = $p * ($gradient[$i] - $dot);
+        }
+        return $deltas;
     }
 
     /** Write the first sample over the previous batch, then add subsequent samples. */
@@ -816,6 +969,7 @@ class BackpropagationTrainer
         array $predicted,
         array $expected,
         array &$gradients,
+        array &$biases,
         bool $accumulate
     ): void {
         $numLayers = $this->network->GetNrLayers();
@@ -823,7 +977,7 @@ class BackpropagationTrainer
             throw NetworkException::invalidArchitecture('network has no layers');
         }
 
-        $currentGradient = $this->lossFunction->derivative($predicted, $expected);
+        $currentGradient = $this->outputGradient($predicted, $expected);
         $clip = $this->clipValue !== null || $this->clipNorm !== null;
 
         for ($layerIndex = $numLayers - 1; $layerIndex >= 0; $layerIndex--) {
@@ -831,12 +985,12 @@ class BackpropagationTrainer
             $numCells = $layer->GetSize();
             $nextGradient = null;
 
+            $deltas = $this->layerDeltas($layer, $currentGradient, $layerIndex === $numLayers - 1);
             for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
                 $cell = $layer->GetCell($cellIndex);
-                $cellErrorSignal = $currentGradient[$cellIndex];
-                $activationDerivative = $cell->getActivationDerivative();
-                $localGradient = $cellErrorSignal * $activationDerivative;
+                $localGradient = $deltas[$cellIndex];
                 $cellInputs = $cell->getLastInputs();
+                $db = $cell->getBias() === null ? null : $localGradient;
 
                 $gradients[$layerIndex][$cellIndex] ??= array_fill(0, count($cellInputs), 0.0);
                 $row = &$gradients[$layerIndex][$cellIndex];
@@ -846,7 +1000,7 @@ class BackpropagationTrainer
                         $row[$w++] = $localGradient * $val;
                     }
                     if ($clip) {
-                        $this->applyGradientClipping($row);
+                        $this->applyGradientClipping($row, $db);
                     }
                 } elseif (!$clip) {
                     foreach ($cellInputs as $val) {
@@ -858,13 +1012,18 @@ class BackpropagationTrainer
                     foreach ($cellInputs as $val) {
                         $sample[] = $localGradient * $val;
                     }
-                    $this->applyGradientClipping($sample);
+                    $this->applyGradientClipping($sample, $db);
                     foreach ($sample as $value) {
                         $row[$w++] += $value;
                     }
                     unset($sample);
                 }
                 unset($row);
+                if ($accumulate && $db !== null) {
+                    $biases[$layerIndex][$cellIndex] += $db;
+                } else {
+                    $biases[$layerIndex][$cellIndex] = $db;
+                }
 
                 if ($layerIndex > 0) {
                     $cellWeights = $cell->GetDna();
@@ -919,7 +1078,7 @@ class BackpropagationTrainer
             $predicted = $this->forwardPass($input);
             
             // Ensure output and expected have same size
-            if (count($predicted) !== count($expected)) {
+            if (!$this->fusedOutput && count($predicted) !== count($expected)) {
                 // Adjust sizes to match
                 $targetSize = count($expected);
                 if (count($predicted) < $targetSize) {
@@ -930,7 +1089,8 @@ class BackpropagationTrainer
             }
             
             // Compute loss
-            $loss = $this->lossFunction->calculate($predicted, $expected);
+            $loss = $this->fusedOutput ? $this->lossFromLastForward($expected)
+                : $this->lossFunction->calculate($predicted, $expected);
             
             if (!is_finite($loss)) {
                 throw ComputationException::invalidNumericalValue(
@@ -1044,7 +1204,8 @@ class BackpropagationTrainer
         }
 
         $epochLosses = [];
-        $accumulatedGradients = [];
+        $this->checkOptimizer();
+        $accumulatedGradients = $accumulatedBiases = [];
         $dataSize = count($trainingData);
         
         try {
@@ -1081,9 +1242,10 @@ class BackpropagationTrainer
                     $batchCount = 0;
                     foreach ($trainingData as [$input, $expected]) {
                         $predicted = $this->forwardPass($input);
-                        $epochTotalLoss += $this->lossFunction->calculate($predicted, $expected);
+                        $epochTotalLoss += $this->lossFromLastForward($expected);
                         ++$exampleCount;
-                        $this->writeGradientsFromCache($predicted, $expected, $accumulatedGradients, $batchCount > 0);
+                        $this->writeGradientsFromCache($predicted, $expected, $accumulatedGradients,
+                            $accumulatedBiases, $batchCount > 0);
                         ++$batchCount;
 
                         // Flush a full batch or the final partial batch exactly once.
@@ -1092,6 +1254,7 @@ class BackpropagationTrainer
                         }
 
                         // Apply averaged gradients for the mini-batch
+                        $this->forwardCacheValid = false;
                         $numLayers = $this->network->GetNrLayers();
                         for ($l = 0; $l < $numLayers; $l++) {
                             $layer = $this->network->GetLayer($l);
@@ -1102,8 +1265,12 @@ class BackpropagationTrainer
                                 }
                                 $row = &$accumulatedGradients[$l][$c];
                                 self::averageGradients($row, $batchCount);
-                                $this->applyGradientClipping($row);
-                                $this->optimizer->update($layer->GetCell($c), $row, $this->learningRate);
+                                $db = $accumulatedBiases[$l][$c];
+                                if ($db !== null) {
+                                    $db /= $batchCount;
+                                }
+                                $this->applyGradientClipping($row, $db);
+                                $this->applyUpdate($layer->GetCell($c), $row, $db);
                                 unset($row);
                             }
                         }

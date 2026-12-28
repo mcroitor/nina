@@ -47,11 +47,11 @@ function fingerprint(Network $net, int $width, int &$size): string
     return hash_final($hash);
 }
 
-function worker(string $root, string $variant, string $profile): array
+function worker(string $root, string $variant, string $profile, string $seed = '97'): array
 {
     require_once $root . '/examples/image_compression/codec.php';
     if ($profile === 'dense') {
-        mt_srand(42);
+        mt_srand((int)$seed);
         $layers = [];
         for ($i = 0; $i < 3; ++$i) {
             $cells = [];
@@ -67,7 +67,7 @@ function worker(string $root, string $variant, string $profile): array
         $net = new Network('dense', $layers);
         unset($cells, $layers, $dna);
     } else {
-        $net = \NinaImage\buildNetwork($profile, 42);
+        $net = \NinaImage\buildNetwork($profile, (int)$seed);
     }
     $width = $profile === 'tiny' ? 64 : 256;
     $expected = 0;
@@ -121,9 +121,12 @@ if (($argv[1] ?? '') === 'worker') {
     echo json_encode(worker(...array_slice($argv, 2)), JSON_THROW_ON_ERROR);
     exit;
 }
-if (PHP_VERSION_ID < 80200 || $argc !== 2 || !is_dir($argv[1])) {
-    exit("PHP 8.2+: php -n benchmarks/serialization.php BASELINE_DIR > measurements.json\n");
+if (PHP_VERSION_ID < 80200 || !in_array($argc, [2, 3], true) || !is_dir($argv[1])
+    || !preg_match('/^--seed=([0-9]{1,9})$/D', $argv[2] ?? '--seed=97', $match)) {
+    fwrite(STDERR, "PHP 8.2+: php -n benchmarks/serialization.php BASELINE_DIR [--seed=97] > measurements.json\n");
+    exit(2);
 }
+$seed = $match[1];
 $roots = ['base' => realpath($argv[1]), 'json' => dirname(__DIR__), 'nina' => dirname(__DIR__)];
 $cwd = getcwd();
 $dir = sys_get_temp_dir() . '/nina-bench-' . bin2hex(random_bytes(10));
@@ -152,7 +155,7 @@ PHP);
             }
             foreach ($order as $variant) {
                 $root = $roots[$variant];
-                $row = json_decode(process([__FILE__, 'worker', $root, $variant, $profile]), true, 8, JSON_THROW_ON_ERROR);
+                $row = json_decode(process([__FILE__, 'worker', $root, $variant, $profile, $seed]), true, 8, JSON_THROW_ON_ERROR);
                 if ($profile !== 'dense') {
                     $path = $variant === 'nina' ? 'model.nina' : 'model.json';
                     $t = hrtime(true);

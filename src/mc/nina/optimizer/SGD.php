@@ -16,12 +16,13 @@ use mc\nina\exception\ComputationException;
  * @author Mihail Croitor
  * @version 1.0.0
  */
-class SGD extends AbstractOptimizer
+class SGD extends AbstractOptimizer implements BiasAwareOptimizer
 {
+    use ParameterUpdates;
     private float $momentum;
     private bool $nesterov;
-    /** @var array<string, array<float>> Velocity buffer indexed by cell name */
-    private array $velocities = [];
+    /** Velocity buffers keyed by cell identity. */
+    private \WeakMap $velocities;
 
     /**
      * @param float $momentum Momentum factor (0 <= momentum < 1, default 0.0)
@@ -36,6 +37,7 @@ class SGD extends AbstractOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
+        $this->velocities = new \WeakMap();
         $this->setMomentum($momentum);
         $this->nesterov = $nesterov;
     }
@@ -68,7 +70,7 @@ class SGD extends AbstractOptimizer
         $this->nesterov = $nesterov;
     }
 
-    public function update(Cell $cell, array $gradients, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
     {
         $this->validateLearningRate($learningRate);
         
@@ -79,23 +81,28 @@ class SGD extends AbstractOptimizer
             throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
         }
 
-        $cellKey = $cell->GetName();
+        $cellKey = $cell;
+        $width = $size;
+        $size += (int)($db !== null);
         if ($this->momentum > 0.0 && !isset($this->velocities[$cellKey])) {
             $this->velocities[$cellKey] = array_fill(0, $size, 0.0);
         }
 
         $deltas = [];
         for ($i = 0; $i < $size; $i++) {
-            if (!is_numeric($gradients[$i])) {
+            $gradient = $i === $width ? $db : $gradients[$i];
+            if (!is_numeric($gradient)) {
                 throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
             }
-            $g = (float)$gradients[$i];
+            $g = (float)$gradient;
             if (!is_finite($g)) {
                 throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
             }
 
             // Apply regularization (L1 / L2)
-            $g = $this->applyRegularization($g, $dna[$i]);
+            if ($i < $width) {
+                $g = $this->applyRegularization($g, $dna[$i]);
+            }
 
             if ($this->momentum > 0.0) {
                 // v = momentum * v + g
@@ -114,11 +121,16 @@ class SGD extends AbstractOptimizer
         }
 
         unset($dna); // Release the read snapshot before writing to the cell.
-        $cell->applyDeltas($deltas);
+        $this->commitDeltas($cell, $deltas);
     }
 
     public function reset(): void
     {
-        $this->velocities = [];
+        $this->velocities = new \WeakMap();
+    }
+
+    public function __clone()
+    {
+        $this->velocities = clone $this->velocities;
     }
 }

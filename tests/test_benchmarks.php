@@ -28,6 +28,13 @@ function bench(string ...$args): array
     return json_decode(benchOutput(...$args), true, 512, JSON_THROW_ON_ERROR);
 }
 
+$proc = proc_open([PHP_BINARY, __DIR__ . '/../benchmarks/derivatives.php'],
+    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+checkBench(stream_get_contents($pipes[1]) === '' && str_contains(stream_get_contents($pipes[2]), 'T1 T2 DATA'),
+    'Derivative usage streams');
+fclose($pipes[1]);
+fclose($pipes[2]);
+checkBench(proc_close($proc) === 2, 'Derivative usage status');
 checkBench(median([3, 1, 7, 2]) === 2.5, 'even median');
 $aa = [[10, 11], [12, 10], [9, 9]];
 $ab = [[10, 7], [20, 16], [30, 22]];

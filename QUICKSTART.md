@@ -24,189 +24,46 @@ The warning about negative zero is expected. JSON decoding can lose its sign. Fo
 1. **Clone or download the library:**
 
    ```bash
-   git clone https://github.com/yourusername/nina.git
+   git clone https://github.com/mcroitor/nina.git nina
    cd nina
    ```
 
-2. **Include required files in your project:**
+2. **Run the [XOR example](examples/quickstart_example.php)** from the repository root:
 
-   ```php
-   <?php
-   // Core library
-   include_once 'src/mc/lib.php';
-   
-   // Exception system
-   include_once 'src/mc/nina/exception/NinaException.php';
-   include_once 'src/mc/nina/exception/ValidationException.php';
-   include_once 'src/mc/nina/exception/ComputationException.php';
-   include_once 'src/mc/nina/exception/SerializationException.php';
-   include_once 'src/mc/nina/exception/LayerException.php';
-   include_once 'src/mc/nina/exception/NetworkException.php';
-   include_once 'src/mc/nina/exception/TrainingException.php';
-   
-   // Activation functions
-   include_once 'src/mc/nina/activation/ActivationFunction.php';
-   include_once 'src/mc/nina/activation/ReLU.php';
-   include_once 'src/mc/nina/activation/Sigmoid.php';
-   include_once 'src/mc/nina/activation/Tanh.php';
-   include_once 'src/mc/nina/activation/Softmax.php';
-   
-   // Neural network components
-   include_once 'src/mc/nina/cell.php';
-   include_once 'src/mc/nina/layer.php';
-   include_once 'src/mc/nina/network.php';
-   include_once 'src/mc/nina/trainer.php';
-   include_once 'src/mc/nina/predictor.php';
-   
-   // Use the library
-   use mc\nina\Cell;
-   use mc\nina\Layer;
-   use mc\nina\Network;
-   use mc\nina\Trainer;
-   use mc\nina\Predictor;
-   use mc\nina\activation\Sigmoid;
-   use mc\nina\activation\ReLU;
+   ```sh
+   php examples/quickstart_example.php
    ```
+
+   This trains a 2 → 4 → 1 network with Tanh, Sigmoid and trainable biases. The example uses seed 97, Adam and mean squared error. It checks the predictions after JSON serialization and writes `examples/demo_model.json`, replacing the bundled copy.
 
 ## 🎯 Your First Neural Network
 
-### Step 1: Create Individual Cells (Neurons)
-
-```php
-// Create cells with random weights
-$cell1 = Cell::Create("input1", 2, 0.5);  // 2 weights, initialized to 0.5
-$cell2 = Cell::Create("input2", 2, 0.3);  // 2 weights, initialized to 0.3
-$output_cell = Cell::Create("output", 2, 0.8);  // Output neuron
-
-// Or create with specific weights
-$cell_with_weights = new Cell("custom", [0.2, 0.7, 0.4], new Sigmoid());
-```
-
-### Step 2: Create Layers
-
-```php
-// Create input layer with 2 neurons
-$input_layer = new Layer("input_layer", [$cell1, $cell2]);
-
-// Create output layer with 1 neuron
-$output_layer = new Layer("output_layer", [$output_cell]);
-
-// Or use the quick create method
-$hidden_layer = Layer::Create(3);  // Creates layer with 3 random neurons
-```
-
-### Step 3: Build Your Network
-
-```php
-// Combine layers into a network
-$network = new Network([$input_layer, $output_layer]);
-
-// Test the network
-$input_data = [1.0, 0.5];  // Input values
-$result = $network->Calculate($input_data);
-echo "Network output: " . $result . "\n";
-```
-
-## 🎓 Train Your Network
-
-### Using Genetic Algorithm Training
-
-```php
-// Create a trainer with population of 20 networks
-$trainer = new Trainer($network, 20);
-
-// Training data: input -> expected output
-$training_data = [
-    ["input" => [1.0, 0.0], "expected" => "positive"],
-    ["input" => [0.0, 1.0], "expected" => "negative"],
-    ["input" => [1.0, 1.0], "expected" => "positive"],
-    ["input" => [0.0, 0.0], "expected" => "negative"]
-];
-
-// Train the network
-echo "Training network...\n";
-foreach ($training_data as $data) {
-    $input_string = implode('', array_map('strval', $data["input"]));
-    $trainer->Train($input_string, $data["expected"]);
-}
-
-// Get the best trained network
-$best_network = $trainer->getBestNetwork();
-echo "Training completed!\n";
-```
-
-## 🔮 Make Predictions
-
-```php
-// Create a predictor with the trained network
-$predictor = new Predictor($best_network);
-
-// Make predictions
-$test_inputs = [
-    [1.0, 0.0],
-    [0.0, 1.0],
-    [1.0, 1.0]
-];
-
-foreach ($test_inputs as $input) {
-    $input_string = implode('', array_map('strval', $input));
-    $prediction = $predictor->Predict($input_string);
-    echo "Input: [" . implode(', ', $input) . "] -> Prediction: " . $prediction . "\n";
-}
-```
-
-## 🧠 Complete Example: XOR Problem
-
-Here's a complete example solving the classic XOR problem:
+Save this script at the repository root after running the example:
 
 ```php
 <?php
-// Include all necessary files (as shown above)
+require_once __DIR__ . '/src/autoload.php';
 
-try {
-    // Create XOR network: 2 inputs -> 4 hidden -> 1 output
-    $input_layer = Layer::Create(2);     // 2 input neurons
-    $hidden_layer = Layer::Create(4);    // 4 hidden neurons  
-    $output_layer = Layer::Create(1);    // 1 output neuron
-    
-    $network = new Network([$input_layer, $hidden_layer, $output_layer]);
-    
-    // Create trainer
-    $trainer = new Trainer($network, 50);  // Population of 50
-    
-    // XOR training data
-    $xor_data = [
-        ["00", "0"],  // 0 XOR 0 = 0
-        ["01", "1"],  // 0 XOR 1 = 1
-        ["10", "1"],  // 1 XOR 0 = 1
-        ["11", "0"]   // 1 XOR 1 = 0
-    ];
-    
-    // Train for multiple epochs
-    echo "Training XOR network...\n";
-    for ($epoch = 0; $epoch < 100; $epoch++) {
-        foreach ($xor_data as $data) {
-            $trainer->Train($data[0], $data[1]);
-        }
-        if ($epoch % 20 == 0) {
-            echo "Epoch $epoch completed\n";
-        }
-    }
-    
-    // Test the trained network
-    $predictor = new Predictor($trainer->getBestNetwork());
-    
-    echo "\nXOR Results:\n";
-    foreach ($xor_data as $data) {
-        $prediction = $predictor->Predict($data[0]);
-        echo "Input: {$data[0]} -> Expected: {$data[1]} -> Got: $prediction\n";
-    }
-    
-} catch (Exception $e) {
-    echo "Error: " . $e->getMessage() . "\n";
-    echo "Code: " . $e->getCode() . "\n";
+$network = Network::Load(file_get_contents(__DIR__ . '/examples/demo_model.json'));
+foreach ([[0, 0], [0, 1], [1, 0], [1, 1]] as $input) {
+    $score = $network->Calculate($input)[0];
+    printf("%d XOR %d = %d\\n", $input[0], $input[1], (int)($score >= 0.5));
 }
 ```
+
+The four results should be `0, 1, 1, 0`. The first layer contains four cells with two input weights each. The second layer contains a single cell with four weights. Each bias is a separate parameter.
+
+## 🎓 Train Your Network
+
+For a minimal training step using that network:
+
+```php
+$trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01, new Adam());
+$loss = $trainer->trainSingle([0, 1], [1]);
+$score = $network->Calculate([0, 1])[0];
+```
+
+For a multiclass example see [Softmax with CrossEntropy](docs/api.md#multiclass-training-and-bias). For genetic training see [Tic-Tac-Toe](examples/simple/README.md).
 
 ## 🎛️ Activation Functions
 
@@ -232,16 +89,15 @@ $cell->SetActivationFunction(new Sigmoid());
 
 ```php
 // Save your trained network
-$network_json = $best_network->Json();
-file_put_contents("my_model.json", $network_json);
+$json = $network->Json();
+file_put_contents("my_model.json", $json);
 
 // Load the network later
 $loaded_json = file_get_contents("my_model.json");
 $loaded_network = Network::Load($loaded_json);
 
 // Use the loaded network
-$predictor = new Predictor($loaded_network);
-$result = $predictor->Predict("test_input");
+$result = $loaded_network->Calculate([1, 0]);
 ```
 
 ## 🛡️ Error Handling
@@ -255,8 +111,7 @@ use mc\nina\exception\ComputationException;
 
 try {
     // Your neural network code
-    $network = new Network($layers);
-    $result = $network->Calculate($input);
+    $result = $network->Calculate([0, 1]);
     
 } catch (ValidationException $e) {
     echo "Validation Error: " . $e->getMessage() . "\n";

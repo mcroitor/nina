@@ -5,7 +5,7 @@
  *
  * Downloads/caches reference diagrams from https://endgame.md/builder/diagram/,
  * extracts all 26 canonical (piece, square_color) tile templates + jittered samples,
- * trains the 68 -> 48 -> 24 -> 13 neural network (4,728 weights), and benchmarks
+ * trains the 67 -> 48 -> 24 -> 13 neural network (4,680 weights), and benchmarks
  * full-board FEN reconstruction accuracy across 5 test diagrams (320 squares).
  *
  * Usage:
@@ -15,15 +15,16 @@
 require_once __DIR__ . '/chess_common.php';
 
 use mc\nina\BackpropagationTrainer;
-use mc\nina\loss\MeanSquaredError;
+use mc\nina\loss\CrossEntropy;
 use mc\nina\optimizer\Adam;
 use mc\nina\schedule\StepDecaySchedule;
 
 echo "\n=========================================================================\n";
-echo "   ♟️  NiNa Chess Diagram → FEN Detector — Trainer (68 → 48 → 24 → 13)\n";
+echo "   ♟️  NiNa Chess Diagram → FEN Detector — Trainer (67 → 48 → 24 → 13)\n";
 echo "=========================================================================\n\n";
 
 try {
+    mt_srand(97);
     $startTime = microtime(true);
 
     $diagramsDir = __DIR__ . DIRECTORY_SEPARATOR . 'diagrams';
@@ -101,9 +102,8 @@ try {
             if (!isset($canonicalTiles[$tileKey])) {
                 $patch = extractSquarePixels($calImg, $r, $c, $calGeom);
                 $features = extractSquareFeatures($patch, $r, $c);
-                // Label-smoothed targets [0.05, 0.95] prevent Sigmoid saturation across 13 classes
-                $target = array_fill(0, CHESS_NUM_CLASSES, 0.05);
-                $target[$classId] = 0.95;
+                $target = array_fill(0, CHESS_NUM_CLASSES, 0.0);
+                $target[$classId] = 1.0;
 
                 $canonicalTiles[$tileKey] = [
                     'features' => $features,
@@ -125,21 +125,21 @@ try {
         }
     }
 
-    // 3. Create & Train the 68 -> 48 -> 24 -> 13 Network (4,728 weights)
+    // 3. Create & Train the 67 -> 48 -> 24 -> 13 Network (4,680 weights)
     $network = createChessFenNetwork([48, 24]);
 
     echo "🏗️  Network Complexity & Architecture:\n";
-    echo "   • Input Layer:    68 features (6×6 spatial ink grid + 12 H/V profiles + shape stats + bias)\n";
-    echo "   • Hidden Layer 1: 48 neurons × 68 inputs = 3,264 weights (Tanh)\n";
+    echo "   • Input Layer:    67 features (6×6 spatial ink grid + 12 H/V profiles + shape stats)\n";
+    echo "   • Hidden Layer 1: 48 neurons × 67 inputs = 3,216 weights (Tanh)\n";
     echo "   • Hidden Layer 2: 24 neurons × 48 inputs = 1,152 weights (Tanh)\n";
-    echo "   • Output Layer:   13 neurons × 24 inputs =   312 weights (Sigmoid)\n";
-    echo "   • Total Capacity: 85 neurons, 4,728 trainable weights\n\n";
+    echo "   • Output Layer:   13 neurons × 24 inputs =   312 weights (Softmax)\n";
+    echo "   • Total Capacity: 85 neurons, 4,680 trainable weights\n\n";
 
     echo "🚀 Training Square Classifier (" . count($trainPairs) . " samples across " . count($canonicalTiles) . " canonical tile states)...\n";
 
     $trainer = new BackpropagationTrainer(
         $network,
-        new MeanSquaredError(),
+        new CrossEntropy(),
         0.015,
         new Adam(),
         new StepDecaySchedule(15, 0.5)
@@ -153,7 +153,7 @@ try {
     $finalLoss = end($epochLosses);
 
     echo sprintf(
-        "✅ Training finished in %.2f sec (%d epochs, MSE: %.6f → %.6f)\n\n",
+        "✅ Training finished in %.2f sec (%d epochs, CrossEntropy: %.6f → %.6f)\n\n",
         $trainElapsed,
         $epochsUsed,
         $epochLosses[0],

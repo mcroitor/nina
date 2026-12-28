@@ -112,7 +112,7 @@ try {
     echo "  🔄 Макс. эпох: {$hybrid['bp_max_epochs']}\n\n";
     
     // Обучение backpropagation
-    $backpropData = prepareBackpropData($trainingData, $model['architecture']['layer_size']);
+    $backpropData = prepareBackpropData($trainingData, 1);
     $epochLosses = $bpTrainer->trainBatch($backpropData, $hybrid['bp_max_epochs'], $hybrid['bp_target_loss']);
     
     $bpTime = microtime(true) - $bpStartTime;
@@ -177,7 +177,6 @@ try {
         ($finalAccuracy >= $gaAccuracy ? "УСПЕШНО" : "НЕОБХОДИМА НАСТРОЙКА") . "\n";
 
 } catch (\Throwable $e) {
-    echo "❌ Ошибка: " . $e->getMessage() . "\n";
-    echo "Класс: " . get_class($e) . "\n";
-    echo "Файл: " . $e->getFile() . ":" . $e->getLine() . "\n";
+    fwrite(STDERR, "Ошибка: " . $e->getMessage() . "\\n");
+    exit(1);
 }

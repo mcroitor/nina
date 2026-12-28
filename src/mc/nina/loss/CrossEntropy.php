@@ -227,6 +227,36 @@ class CrossEntropy implements LossFunction
      * @throws ValidationException When validation fails
      * @throws ComputationException When arrays contain invalid values
      */
+    /** @internal Stable loss and dL/dz for a complete Softmax output. */
+    public function fromLogits(array $logits, array $predicted, array $target): array
+    {
+        $this->validateInputs($predicted, $target);
+        if (count($logits) !== count($predicted) || array_values($target) !== $target) {
+            throw ValidationException::invalidValue('target', 'invalid shape', 'dense output vector');
+        }
+        $max = max($logits);
+        $sum = 0.0;
+        foreach ($logits as $z) {
+            $sum += exp($z - $max);
+        }
+        $h = log($sum);
+        $mass = array_sum($target);
+        $loss = 0.0;
+        $delta = [];
+        foreach ($logits as $i => $z) {
+            $t = (float)$target[$i];
+            if ($t > 0) {
+                $gap = $max - $z;
+                $loss += is_finite($gap) ? $t * ($h + $gap) : ($t * $max - $t * $z) + $t * $h;
+            }
+            $delta[] = $mass * $predicted[$i] - $t;
+        }
+        if (!is_finite($loss)) {
+            throw ComputationException::invalidNumericalValue($loss, 'Softmax cross-entropy');
+        }
+        return [$loss, $delta];
+    }
+
     private function validateInputs(array $predicted, array $target): void
     {
         // Check if arrays are empty

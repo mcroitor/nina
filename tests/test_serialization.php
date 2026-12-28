@@ -164,7 +164,32 @@ try {
     // First layer width 2, second width 1 and D=1 instead of 2.
     $bad(withCrc(substr_replace($body, pack('V', 2), 8, 4) . pack('V', 1) . 'B' .
         pack('VV', 1, 1) . 'C' . pack('CCVe', 1, 0, 1, 1.0)));
-    foreach ([[0, 'NIMG'], [4, "\2"], [5, "\1"], [6, "\1"], [8, pack('V', 0)],
+    verify($serializer->load($fixture)->toArray() === $mixed->toArray(), '1.0 fixture unchanged');
+    file_put_contents('nobias.nina', withCrc(substr_replace($body, "\1", 5, 1)));
+    verify($serializer->load('nobias.nina')->toArray() === $mixed->toArray(), '1.1 without bias');
+    $biasedPath = __DIR__ . '/fixtures/serialization/mixed-bias.nina';
+    $biased = $serializer->load($biasedPath);
+    roundTrip($biased, [2, 0.5]);
+    $bytes = file_get_contents($biasedPath);
+    verify(strlen($bytes) === 92 && bin2hex(substr($bytes, -4)) === '2eb59d8c' &&
+        file_get_contents('round.nina') === $bytes && $biased->Calculate([2, 0.5]) === [1.25, tanh(1.0)], 'F3 fixture');
+    $bad(withCrc(substr($bytes, 0, 57)));
+    $bad(substr_replace($bytes, "\0", -1));
+    foreach ([[32, "\6"], [53, pack('e', INF)], [53, pack('e', NAN)]] as [$pos, $payload]) {
+        $bad(withCrc(substr_replace(substr($bytes, 0, -4), $payload, $pos, strlen($payload))));
+    }
+    foreach (['0', false, [], INF, NAN] as $invalid) {
+        reject(fn() => Cell::fromArray(['name' => 'C', 'dna' => [1], 'bias' => $invalid]), 'invalid JSON bias');
+    }
+    $withKeys = new Network('N', [new Layer('L', [
+        new Cell('A', [-1 => 1.0, '01' => 0.5], null, -0.0), new Cell('B', [1], null, 0.0)
+    ])]);
+    $copy = roundTrip($withKeys);
+    verify(pack('e', $copy->GetLayer(0)->GetCell(0)->getBias()) === pack('e', -0.0), 'Bias sign');
+    convertModel('round.nina', 'bias.json', 'json', true);
+    convertModel('bias.json', 'bias.nina', 'nina', true);
+    verify($serializer->load('bias.nina')->toArray() === $withKeys->toArray(), 'Bias conversion');
+    foreach ([[0, 'NIMG'], [4, "\2"], [5, "\2"], [6, "\1"], [8, pack('V', 0)],
         [12, pack('V', -1)], [16, ' '], [22, pack('V', 0)], [31, "\5"], [32, "\2"],
         [33, pack('V', -1)], [37, pack('e', INF)], [37, pack('e', NAN)]] as [$pos, $bytes]) {
         $bad(withCrc(substr_replace($body, $bytes, $pos, strlen($bytes))));

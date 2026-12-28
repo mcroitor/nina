@@ -4,7 +4,7 @@
  * Multi-Class Digit Recognition (0-9) - Training Script
  *
  * Trains a heterogeneous 2-layer neural network:
- *   Input (35 pixels, 5x7) -> Hidden (24 Tanh neurons) -> Output (10 Sigmoid neurons)
+ *   Input (35 pixels, 5x7) -> Hidden (24 Tanh neurons) -> Output (10 Softmax neurons)
  * using Backpropagation with Adam optimizer and StepDecay learning-rate schedule.
  *
  * Usage:
@@ -14,7 +14,7 @@
 require_once __DIR__ . '/common.php';
 
 use mc\nina\BackpropagationTrainer;
-use mc\nina\loss\MeanSquaredError;
+use mc\nina\loss\CrossEntropy;
 use mc\nina\optimizer\Adam;
 use mc\nina\schedule\StepDecaySchedule;
 
@@ -23,6 +23,7 @@ echo "   🔢 NiNa Multi-Class Digit Recognition (0-9) - Trainer\n";
 echo "============================================================\n\n";
 
 try {
+    mt_srand(97);
     $startTime = microtime(true);
 
     // 1. Export canonical 5x7 pattern files if not present
@@ -58,12 +59,12 @@ try {
     echo "📋 Network Architecture (Heterogeneous):\n";
     echo "   • Input size:  " . DIGIT_INPUT_SIZE . " pixels (5×7 bitmap)\n";
     echo "   • Hidden layer: {$hiddenSize} neurons (Tanh, Xavier initialized)\n";
-    echo "   • Output layer: " . DIGIT_CLASSES . " neurons (Sigmoid, one-hot 0–9)\n\n";
+    echo "   • Output layer: " . DIGIT_CLASSES . " neurons (Softmax, one-hot 0–9)\n\n";
 
     echo "📊 Dataset & Training Configuration:\n";
     echo "   • Training samples: " . count($trainDataset) . " ({$samplesPerDigit} per digit, canonical + LCD variants + {$trainNoise} noise)\n";
     echo "   • Optimizer:        Adam (lr={$learningRate}, StepDecay every 20 epochs)\n";
-    echo "   • Loss function:    Mean Squared Error (target ≤ {$targetLoss})\n";
+    echo "   • Loss function:    CrossEntropy (target ≤ {$targetLoss})\n";
     echo "   • Max epochs:       {$maxEpochs}\n\n";
 
     $initialEval = evaluateDigitDataset($network, $trainDataset);
@@ -74,7 +75,7 @@ try {
     $schedule = new StepDecaySchedule(20, 0.5);
     $trainer = new BackpropagationTrainer(
         $network,
-        new MeanSquaredError(),
+        new CrossEntropy(),
         $learningRate,
         $optimizer,
         $schedule
@@ -103,7 +104,7 @@ try {
     echo "\n✅ Training Complete!\n";
     echo "============================================================\n";
     echo sprintf("   • Epochs used:       %d / %d\n", $epochsRun, $maxEpochs);
-    echo sprintf("   • Initial → Final MSE: %.6f → %.6f\n", $epochLosses[0], $finalLoss);
+    echo sprintf("   • Initial → Final CrossEntropy: %.6f → %.6f\n", $epochLosses[0], $finalLoss);
     echo sprintf("   • Training accuracy: %d/%d (%.1f%%)\n", $trainEval['correct'], $trainEval['total'], $trainEval['accuracy'] * 100);
     echo sprintf("   • Noisy test (15%%):  %d/%d (%.1f%%)\n", $noisyEval['correct'], $noisyEval['total'], $noisyEval['accuracy'] * 100);
     echo sprintf("   • Training time:     %.2f sec\n\n", $elapsed);

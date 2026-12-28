@@ -131,7 +131,7 @@ function main(array $args): void
     }
     $cfg = [
         'mode' => $mode, 'width' => 16, 'depth' => 3, 'samples' => 32, 'epochs' => 1,
-        'batch' => 2, 'seed' => 42, 'rate' => 0.00001, 'optimizer' => 'adam',
+        'batch' => 2, 'seed' => 97, 'rate' => 0.00001, 'optimizer' => 'adam',
         'l1' => 0.0, 'l2' => 0.0, 'clip' => null, 'target' => null,
         'whole' => false, 'energy' => false, 'strings' => false, 'quantum' => 1,
     ];

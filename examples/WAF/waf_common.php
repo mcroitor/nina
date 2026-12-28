@@ -3,8 +3,8 @@
 /**
  * NiNa Web Application Firewall (WAF) - Threat Classifier Common Library
  *
- * Baseline Architecture: 24 Inputs -> 32 Hidden (Tanh) -> 16 Hidden (Tanh) -> 5 Outputs (Sigmoid)
- * Total Parameters: (24 * 32) + (32 * 16) + (16 * 5) = 768 + 512 + 80 = 1,360 weights.
+ * Baseline Architecture: 23 Inputs -> 32 Hidden (Tanh) -> 16 Hidden (Tanh) -> 5 Outputs (Softmax)
+ * Total Parameters: (23 * 32) + (32 * 16) + (16 * 5) = 736 + 512 + 80 = 1,328 weights.
  *
  * Threat Classes:
  *   0: BENIGN  - Legitimate traffic (queries, JSON, JWTs, UUIDs, natural text)
@@ -22,10 +22,10 @@ use mc\nina\Cell;
 use mc\nina\Layer;
 use mc\nina\Network;
 use mc\nina\activation\Tanh;
-use mc\nina\activation\Sigmoid;
+use mc\nina\activation\Softmax;
 use mc\nina\initializer\XavierInitializer;
 
-const WAF_INPUT_SIZE = 24;
+const WAF_INPUT_SIZE = 23;
 const WAF_NUM_CLASSES = 5;
 
 const WAF_CLASS_BENIGN = 0;
@@ -51,7 +51,7 @@ function getWafClassInfo(): array
 }
 
 /**
- * Returns human-readable names for all 24 extracted features.
+ * Returns human-readable names for all 23 extracted features.
  *
  * @return array<int, string>
  */
@@ -81,15 +81,14 @@ function getWafFeatureNames(): array
         20 => 'rce_recon_commands',
         21 => 'rce_subshell_redirect',
         22 => 'benign_structure_score',
-        23 => 'bias_unit',
     ];
 }
 
 /**
- * Extracts a 24-dimensional normalized feature vector in [0.0, 1.0] from a raw HTTP payload.
+ * Extracts a 23-dimensional normalized feature vector in [0.0, 1.0] from a raw HTTP payload.
  *
  * @param string $payload Raw query string, parameter value, URI path, or body snippet
- * @return array<float> 24 floats in [0.0, 1.0]
+ * @return array<float> 23 floats in [0.0, 1.0]
  */
 function extractWafFeatures(string $payload): array
 {
@@ -97,7 +96,6 @@ function extractWafFeatures(string $payload): array
     if ($len === 0) {
         $empty = array_fill(0, WAF_INPUT_SIZE, 0.0);
         $empty[22] = 1.0; // Benign empty
-        $empty[23] = 1.0; // Bias
         return $empty;
     }
 
@@ -241,8 +239,6 @@ function extractWafFeatures(string $payload): array
         + $f19_rceShell + $f20_rceCmd + $f21_rceSub;
     $f22_benign = max(0.0, 1.0 - min(1.0, $attackSignalSum * 1.2));
 
-    // 23. Constant bias unit
-    $f23_bias = 1.0;
 
     return [
         $f0_length,
@@ -268,17 +264,16 @@ function extractWafFeatures(string $payload): array
         $f20_rceCmd,
         $f21_rceSub,
         $f22_benign,
-        $f23_bias,
     ];
 }
 
 /**
- * Builds the WAF neural network with the 24 -> 32 -> 16 -> 5 baseline architecture.
+ * Builds the WAF neural network with the 23 -> 32 -> 16 -> 5 baseline architecture.
  *
- * - Layer 1 (Hidden 1): 32 neurons, 24 inputs each, Tanh activation
+ * - Layer 1 (Hidden 1): 32 neurons, 23 inputs each, Tanh activation
  * - Layer 2 (Hidden 2): 16 neurons, 32 inputs each, Tanh activation
- * - Layer 3 (Output):    5 neurons, 16 inputs each, Sigmoid activation
- * Total weights: 768 + 512 + 80 = 1,360.
+ * - Layer 3 (Output):    5 neurons, 16 inputs each, Softmax activation
+ * Total weights: 736 + 512 + 80 = 1,328.
  *
  * @param array<int> $hiddenSizes Hidden layer neuron counts (default [32, 16])
  * @return Network
@@ -291,7 +286,7 @@ function createWafNetwork(array $hiddenSizes = [32, 16]): Network
     foreach ($hiddenSizes as $layerIdx => $numNeurons) {
         $cells = [];
         for ($i = 0; $i < $numNeurons; $i++) {
-            $cells[] = Cell::Create("h{$layerIdx}_{$i}", $prevSize, 0.0, new Tanh());
+            $cells[] = Cell::Create("h{$layerIdx}_{$i}", $prevSize, 0.0, new Tanh(), true);
         }
         $layers[] = new Layer("hidden_layer_" . ($layerIdx + 1), $cells);
         $prevSize = $numNeurons;
@@ -301,7 +296,7 @@ function createWafNetwork(array $hiddenSizes = [32, 16]): Network
     $classInfo = getWafClassInfo();
     for ($c = 0; $c < WAF_NUM_CLASSES; $c++) {
         $code = strtolower($classInfo[$c]['code']);
-        $outputCells[] = Cell::Create("out_{$code}", $prevSize, 0.0, new Sigmoid());
+        $outputCells[] = Cell::Create("out_{$code}", $prevSize, 0.0, new Softmax(), true);
     }
     $layers[] = new Layer("output_layer", $outputCells);
 
@@ -550,7 +545,7 @@ function getWafCorpus(): array
     $augmentedTrain = $interleavedTrain;
     foreach ($interleavedTrain as $sample) {
         $noisyInput = $sample['input'];
-        for ($f = 0; $f < WAF_INPUT_SIZE - 1; $f++) {
+        for ($f = 0; $f < WAF_INPUT_SIZE; $f++) {
             if ($noisyInput[$f] > 0.0) {
                 $jitter = (mt_rand(-50, 50) / 1000.0); // ±0.05 feature jitter
                 $noisyInput[$f] = max(0.0, min(1.0, $noisyInput[$f] + $jitter));
@@ -592,6 +587,9 @@ function getWafCorpus(): array
 function classifyWafPayload(Network $network, string $payload): array
 {
     $features = extractWafFeatures($payload);
+    if ($network->GetLayer(0)->GetCell(0)->GetSize() === WAF_INPUT_SIZE + 1) {
+        $features[] = 1.0; // Legacy models used a constant final input.
+    }
     $rawOutputs = $network->Calculate($features);
 
     // Normalize scores into a probability distribution for clean reporting
