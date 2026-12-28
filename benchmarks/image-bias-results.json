@@ -1,0 +1,272 @@
+[
+  {
+    "seed": "42",
+    "mode": "off",
+    "seconds": 371.939911,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 3988221,
+        "mse": 121.71084594726562,
+        "psnr_db": 27.27751079883798,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 5426486,
+        "mse": 165.60321044921875,
+        "psnr_db": 25.940116089331493,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 5393794,
+        "mse": 191.10664682539684,
+        "psnr_db": 25.318045684785645,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 32692,
+        "mse": 7.194542253521127,
+        "psnr_db": 39.5607719332411,
+        "exact": false
+      }
+    },
+    "peak_bytes": 21612040,
+    "nina_bytes": 94077,
+    "json_bytes": 236697,
+    "nimg_bytes": 432,
+    "best_epoch": 99,
+    "sha256": "4dd061f7d59ce8cb9cf0139eadaafcc225fcefe4c4b72dcdffdb3ac5cfc54df1"
+  },
+  {
+    "seed": "42",
+    "mode": "on",
+    "seconds": 391.9110377,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 4154955,
+        "mse": 126.79916381835938,
+        "psnr_db": 27.09963971283315,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 5549240,
+        "mse": 169.349365234375,
+        "psnr_db": 25.842967877332896,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 5516036,
+        "mse": 195.43778344671202,
+        "psnr_db": 25.220718324158366,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 33204,
+        "mse": 7.307218309859155,
+        "psnr_db": 39.493282783822956,
+        "exact": false
+      }
+    },
+    "peak_bytes": 21958304,
+    "nina_bytes": 95805,
+    "json_bytes": 242268,
+    "nimg_bytes": 432,
+    "best_epoch": 98,
+    "sha256": "23893dbb99b98428ca9af52b14fa4bd5ea15cea2223b99833164a136e7dc9853"
+  },
+  {
+    "seed": "43",
+    "mode": "off",
+    "seconds": 368.8450009,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 4287838,
+        "mse": 130.85443115234375,
+        "psnr_db": 26.962919270335668,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 5526964,
+        "mse": 168.6695556640625,
+        "psnr_db": 25.860436600231765,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 5489053,
+        "mse": 194.48175311791383,
+        "psnr_db": 25.242015001519004,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 37911,
+        "mse": 8.343089788732394,
+        "psnr_db": 38.91753443360897,
+        "exact": false
+      }
+    },
+    "peak_bytes": 21594472,
+    "nina_bytes": 94077,
+    "json_bytes": 236861,
+    "nimg_bytes": 432,
+    "best_epoch": 94,
+    "sha256": "7ee3445e13d8798640f4bef4b81c93f358dfb169a7d0f3078c615687454a39a0"
+  },
+  {
+    "seed": "43",
+    "mode": "on",
+    "seconds": 392.4696649,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 3549605,
+        "mse": 108.32534790039062,
+        "psnr_db": 27.78350268368262,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 4614653,
+        "mse": 140.82803344726562,
+        "psnr_db": 26.643912461213958,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 4584105,
+        "mse": 162.4186862244898,
+        "psnr_db": 26.024443676294243,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 30548,
+        "mse": 6.722711267605634,
+        "psnr_db": 39.85535901640312,
+        "exact": false
+      }
+    },
+    "peak_bytes": 22118608,
+    "nina_bytes": 95805,
+    "json_bytes": 242381,
+    "nimg_bytes": 432,
+    "best_epoch": 100,
+    "sha256": "8d332790e731ea232659b69283eba910efd3725b1e32e159c6a12cece54abbac"
+  },
+  {
+    "seed": "44",
+    "mode": "off",
+    "seconds": 372.7493106,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 4109216,
+        "mse": 125.4033203125,
+        "psnr_db": 27.147713253755498,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 5716852,
+        "mse": 174.4644775390625,
+        "psnr_db": 25.71373346645595,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 5698144,
+        "mse": 201.89002267573696,
+        "psnr_db": 25.0796550405374,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 18708,
+        "mse": 4.117077464788732,
+        "psnr_db": 41.98491322334406,
+        "exact": false
+      }
+    },
+    "peak_bytes": 21708696,
+    "nina_bytes": 94077,
+    "json_bytes": 236771,
+    "nimg_bytes": 432,
+    "best_epoch": 99,
+    "sha256": "116d2f7af1eccc3c3d60594cadff276eb67e4f631fef4fdb2af5223c3b969f37"
+  },
+  {
+    "seed": "44",
+    "mode": "on",
+    "seconds": 392.81003,
+    "stats": {
+      "validation": {
+        "blocks": 512,
+        "matches": 41,
+        "sse": 4043341,
+        "mse": 123.39297485351562,
+        "psnr_db": 27.217899262047396,
+        "exact": false
+      },
+      "test": {
+        "blocks": 512,
+        "matches": 71,
+        "sse": 5451130,
+        "mse": 166.35528564453125,
+        "psnr_db": 25.920437565059622,
+        "exact": false
+      },
+      "nonuniform": {
+        "blocks": 441,
+        "matches": 0,
+        "sse": 5422441,
+        "mse": 192.1216340702948,
+        "psnr_db": 25.295040890393675,
+        "exact": false
+      },
+      "solid": {
+        "blocks": 71,
+        "matches": 71,
+        "sse": 28689,
+        "mse": 6.313600352112676,
+        "psnr_db": 40.1280327307499,
+        "exact": false
+      }
+    },
+    "peak_bytes": 21906640,
+    "nina_bytes": 95805,
+    "json_bytes": 242438,
+    "nimg_bytes": 432,
+    "best_epoch": 99,
+    "sha256": "932c06abce34badb4fdcfdff5258f07b7411d084e298762b5a38141758aab9fa"
+  }
+]

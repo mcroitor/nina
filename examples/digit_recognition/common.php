@@ -4,7 +4,7 @@
  * Multi-Class Digit Recognition (0-9) - Common Functions & Dataset
  *
  * Provides 5x7 bitmap representations for digits 0-9, network construction
- * with heterogeneous layers (35 inputs -> 24 hidden Tanh -> 10 Sigmoid outputs),
+ * with heterogeneous layers (35 inputs -> 24 hidden Tanh -> 10 Softmax outputs),
  * noise generation, ASCII rendering, and evaluation utilities.
  *
  * @package NiNa\Examples\DigitRecognition
@@ -16,7 +16,7 @@ use mc\nina\Cell;
 use mc\nina\Layer;
 use mc\nina\Network;
 use mc\nina\activation\Tanh;
-use mc\nina\activation\Sigmoid;
+use mc\nina\activation\Softmax;
 use mc\nina\initializer\XavierInitializer;
 
 const DIGIT_WIDTH = 5;
@@ -263,7 +263,7 @@ function addDigitNoise(array $pattern, float $noiseLevel = 0.1): array
 /**
  * Builds a multi-class digit recognition network with heterogeneous layers:
  * - Hidden Layer: $hiddenSize neurons (35 inputs each, Tanh activation)
- * - Output Layer: 10 neurons ($hiddenSize inputs each, Sigmoid activation)
+ * - Output Layer: 10 neurons ($hiddenSize inputs each, Softmax activation)
  * Initialized with XavierInitializer.
  *
  * @param int $hiddenSize Number of neurons in the hidden layer
@@ -273,13 +273,13 @@ function createDigitNetwork(int $hiddenSize = 24): Network
 {
     $hiddenCells = [];
     for ($i = 0; $i < $hiddenSize; $i++) {
-        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0.0, new Tanh());
+        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0.0, new Tanh(), true);
     }
     $hiddenLayer = new Layer("hidden_layer", $hiddenCells);
 
     $outputCells = [];
     for ($d = 0; $d < DIGIT_CLASSES; $d++) {
-        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0.0, new Sigmoid());
+        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0.0, new Softmax(), true);
     }
     $outputLayer = new Layer("output_layer", $outputCells);
 

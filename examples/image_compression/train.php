@@ -28,8 +28,8 @@ function validationMse(Codec $codec, array $paths): float
 }
 
 command('Обучение автоэнкодера: ' . implode(' | ', array_keys(PROFILES)), [
-    'data' => null, 'model' => null, 'profile' => 'tiny', 'seed' => 42,
-    'epochs' => 20, 'batch' => 16, 'rate' => 0.001, 'force' => false,
+    'data' => null, 'model' => null, 'profile' => 'tiny', 'seed' => 97,
+    'epochs' => 20, 'batch' => 16, 'rate' => 0.001, 'bias' => false, 'force' => false,
 ], function (array $args): void {
     $dir = $args['data'];
     $model = $args['model'];
@@ -40,7 +40,7 @@ command('Обучение автоэнкодера: ' . implode(' | ', array_key
     foreach ([$model, $log] as $path) {
         guardOutput($path, $inputs, $args['force']);
     }
-    $network = buildNetwork($args['profile'], $args['seed']);
+    $network = buildNetwork($args['profile'], $args['seed'], $args['bias']);
     $codec = new Codec($network, $args['profile']);
     $pairs = [];
     $maxBlocks = $codec->b === 8 ? 12288 : 8192;
@@ -74,6 +74,7 @@ command('Обучение автоэнкодера: ' . implode(' | ', array_key
         $best->consider($network, $epoch, $mse);
     }
     $history += $best->metadata();
+    $history['peak_php_bytes'] = memory_get_peak_usage(false);
     publish([$model => $best, $log => jsonText($history)], $inputs, $args['force']);
     echo "Best epoch: {$history['best_epoch']}; $model; $log\n";
 });

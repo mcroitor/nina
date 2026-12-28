@@ -181,7 +181,7 @@ class Layer {
     /** @internal Cached pass for BackpropagationTrainer. */
     public function forwardPassForTraining(array $values, int $layerIndex): array {
         $cells = $this->cells;
-        if (static::class !== self::class || !array_is_list($cells)) {
+        if (static::class !== self::class || !function_exists('array_is_list') || !array_is_list($cells)) {
             // Custom layers may implement their own indexed cell access.
             $cells = [];
             $size = $this->GetSize();
@@ -217,7 +217,7 @@ class Layer {
      * $layer3 = Layer::Create(5, new Sigmoid());
      * ```
      */
-    public static function Create(int $size, ?ActivationFunction $activationFunction = null): Layer {
+    public static function Create(int $size, ?ActivationFunction $activationFunction = null, bool $withBias = false): Layer {
         // Validate size
         if ($size <= 0) {
             throw LayerException::invalidSize($size, 'layer size must be positive');
@@ -226,7 +226,7 @@ class Layer {
         $name = \mc\uuid();
         $cells = [];
         for( $i = 0; $i < $size; $i++ ) {
-            $cells[] = new Cell(\mc\uuid(), \mc\array_create($size), $activationFunction);
+            $cells[] = new Cell(\mc\uuid(), \mc\array_create($size), $activationFunction, $withBias ? 0.0 : null);
         }
         return new Layer($name, $cells);
     }
@@ -368,7 +368,7 @@ class Layer {
                 "name"=> $cell->GetName(),
                 "dna" => $cell->GetDna(),
                 "activation" => $cell->GetActivationFunction()->getName()
-            ];
+            ] + ($cell->getBias() === null ? [] : ['bias' => $cell->getBias()]);
         }
         
         return $data;

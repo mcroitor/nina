@@ -36,6 +36,10 @@ pipeline {
                     sh 'php test_forward_cache.php'
                     sh 'php test_adam_updates.php'
                     sh 'php test_serialization.php'
+                    sh 'php test_parameter_gradients.php'
+                    sh 'php test_cached_derivatives.php'
+                    sh 'php test_bias.php'
+                    sh 'php test_example_models.php'
                     sh 'php ../examples/image_compression/test.php --full'
                 }
             }

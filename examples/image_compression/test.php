@@ -90,9 +90,9 @@ function checkNetworks(): void
         'deep' => [86016, 16, 32, 176],
     ];
     foreach ($profiles as $profile => [$expected, $b, $k, $size]) {
-        $net = buildNetwork($profile, 42);
+        $net = buildNetwork($profile, 97);
         $json = $net->Json();
-        check($json === buildNetwork($profile, 42)->Json(), "Initialization: $profile");
+        check($json === buildNetwork($profile, 97)->Json(), "Initialization: $profile");
         file_put_contents("$profile.json", $json);
         $codec = Codec::load("$profile.json");
         $weights = 0;
@@ -170,7 +170,7 @@ function checkRebalanced(array $seen, array $hashes): void
     for ($i = 0; $i < 32; ++$i) {
         check(isset($expected[sprintf('train/solid-%03d.pgm', round(255 * $i / 31))]), 'Missing gray level');
     }
-    invoke('generate', ['--out=rebalanced data', '--rebalanced', '--seed=42', '--force']);
+    invoke('generate', ['--out=rebalanced data', '--rebalanced', '--seed=97', '--force']);
     foreach ($expected as $path => $hash) {
         check(hash_file('sha256', "rebalanced data/$path") === $hash, "Unstable: $path");
     }
@@ -182,7 +182,7 @@ function checkAugmented(array $seen): void
     invoke('generate', ['--out=expanded data', '--augmented', '--force'], 1);
     invoke('generate', ['--out=augmented data', '--augmented']);
     $manifest = json_decode(file_get_contents('augmented data/manifest.json'), true, 8, JSON_THROW_ON_ERROR);
-    check($manifest['dataset'] === 'augmented' && $manifest['seed'] === 42, 'Augmented metadata');
+    check($manifest['dataset'] === 'augmented' && $manifest['seed'] === 97, 'Augmented metadata');
     $categories = ['solid' => 256, 'shape' => 64, 'gradient' => 64, 'stripe' => 64, 'checker' => 64];
     check($manifest['extra_train'] === $categories, 'Augmentation counts');
     $remaining = $categories;
@@ -217,7 +217,7 @@ function checkAugmented(array $seen): void
         }
     }
     check(count($seen) === 912 && !array_filter($remaining), 'Augmented coverage');
-    invoke('generate', ['--out=augmented data', '--augmented', '--seed=42', '--force']);
+    invoke('generate', ['--out=augmented data', '--augmented', '--seed=97', '--force']);
     foreach ($hashes as $path => $hash) {
         check($hash === hash_file('sha256', "augmented data/$path"), "Unstable: $path");
     }
@@ -231,11 +231,11 @@ function checkExpanded(array $seen, bool $full): void
     invoke('generate', ['--out=data set', '--expanded', '--force'], 1);
     check(file_get_contents('data set/test/demo.pgm') === $original, 'Control image overwritten');
     invoke('generate', ['--out=expanded data', '--expanded']);
-    invoke('generate', ['--out=expanded copy', '--expanded', '--seed=42']);
+    invoke('generate', ['--out=expanded copy', '--expanded', '--seed=97']);
     $json = file_get_contents('expanded data/manifest.json');
     check($json === file_get_contents('expanded copy/manifest.json'), 'Expanded manifest mismatch');
     $manifest = json_decode($json, true, 8, JSON_THROW_ON_ERROR);
-    check($manifest['seed'] === 42 && $manifest['dataset'] === 'expanded', 'Expanded dataset metadata');
+    check($manifest['seed'] === 97 && $manifest['dataset'] === 'expanded', 'Expanded dataset metadata');
     check(in_array('demo.pgm', $manifest['files']['test'], true), 'Missing expanded demo');
     foreach (['train' => 256, 'validation' => 32, 'test' => 32] as $split => $count) {
         $names = $manifest['files'][$split];
@@ -260,7 +260,7 @@ function checkSnapshots(): void
 {
     foreach (['json', 'nina'] as $ext) {
         $model = "best.$ext";
-        $network = buildNetwork('tiny', 42);
+        $network = buildNetwork('tiny', 97);
         $cell = $network->GetLayer(0)->GetCell(0);
         $best = new BestModel($model);
         foreach ([3, 1, 1, 2] as $i => $mse) {
@@ -309,7 +309,7 @@ function checkCli(bool $full): void
     check(!file_exists('x'), 'CLI side effect');
     invoke('train', ['--data=missing', '--model=x', '--profile=unknown'], 2);
     invoke('generate', ['--out=data set']);
-    invoke('generate', ['--out=copy', '--seed=42']);
+    invoke('generate', ['--out=copy', '--seed=97']);
     invoke('generate', ['--out=copy'], 1);
     file_put_contents('copy/other.txt', 'keep');
     invoke('generate', ['--out=copy', '--force']);
@@ -327,6 +327,56 @@ function checkCli(bool $full): void
     }
     checkExpanded($seen, $full);
     $input = 'data set/test/demo.pgm';
+    $plain = buildNetwork('tiny', 97);
+    $biased = buildNetwork('tiny', 97, true);
+    foreach ($biased->layersInOrder() as $i => $layer) {
+        foreach ($layer->cellsInOrder() as $j => $cell) {
+            check($cell->getBias() === 0.0 && $plain->GetLayer($i)->GetCell($j)->GetDna() === $cell->GetDna(),
+                'Bias changed initialization');
+        }
+    }
+    $zero = array_fill(0, 64, 0.0);
+    check($plain->Calculate($zero) === $biased->Calculate($zero), 'Initial prediction');
+    foreach ([97, 43, 44] as $seed) {
+        $a = buildNetwork('wide-24', $seed);
+        $b = buildNetwork('wide-24', $seed, true);
+        $count = 0;
+        foreach ($b->layersInOrder() as $i => $layer) {
+            foreach ($layer->cellsInOrder() as $j => $cell) {
+                $ref = $a->GetLayer($i)->GetCell($j);
+                check($cell->getBias() === 0.0 && $ref->getBias() === null && $cell->GetDna() === $ref->GetDna(),
+                    "wide-24 initialization seed=$seed");
+                ++$count;
+            }
+        }
+        $probe = array_map(static fn($i) => $i / 63, range(0, 63));
+        check($count === 216 && $a->Calculate($probe) === $b->Calculate($probe), 'wide-24 initial prediction');
+    }
+    foreach (['off', 'on'] as $mode) {
+        $args = ['--data=data set', "--model=$mode.nina", '--epochs=2'];
+        if ($mode === 'on') {
+            $args[] = '--bias';
+        }
+        invoke('train', $args);
+        $history = json_decode(file_get_contents("$mode.history.json"), true, 16, JSON_THROW_ON_ERROR);
+        $codec = Codec::load("$mode.nina");
+        check($history['parameters']['bias'] === ($mode === 'on') &&
+            $history['model_sha256'] === bin2hex($codec->digest), 'History bias');
+        invoke('evaluate', ["--model=$mode.nina", '--data=data set/validation', "--out=$mode-val.json"]);
+        $val = json_decode(file_get_contents("$mode-val.json"), true, 32, JSON_THROW_ON_ERROR);
+        check($val['summary']['quality']['nina']['mse'] == min(array_column($history['epochs'], 'validation_mse')),
+            'Saved epoch');
+        file_put_contents("$mode.json", $codec->network->Json());
+        $second = Codec::load("$mode.json");
+        $file = $codec->encode(...readPgm($input));
+        $other = $second->encode(...readPgm($input));
+        check(strlen($file) === 176 && substr($file, 48) === substr($other, 48)
+            && $codec->decode($file) === $second->decode($other), 'Bias round trip');
+    }
+    check(filesize('on.nina') - filesize('off.nina') === 136 * 8, 'Bias size');
+    invoke('train', ['--data=data set', '--model=fail.json', '--bias', '--bias'], 2);
+    invoke('train', ['--data=data set', '--model=fail.json', '--bias=1'], 2);
+    check(!file_exists('fail.json'), 'Invalid flag created output');
     $encode = ['--model=base.json', "--input=$input", '--output=test.nimg'];
     invoke('encode', ['--model=base.json', '--input=missing.pgm', '--output=test.nimg'], 1);
     invoke('encode', ['--model=base.json', "--input=$input", '--output=base.json/x'], 1);
@@ -350,7 +400,7 @@ function checkCli(bool $full): void
     invoke('encode', ['--model=trained.nina', "--input=$input", '--output=trained.nimg']);
     invoke('decode', ['--model=trained.nina', '--input=trained.nimg', '--output=binary.pgm']);
     invoke('evaluate', ['--model=trained.nina', '--data=data set/test', '--out=binary.json']);
-    check(json_decode(file_get_contents('binary.json'), true)['seed'] === 42, 'Binary history');
+    check(json_decode(file_get_contents('binary.json'), true)['seed'] === 97, 'Binary history');
     invoke('decode', ['--model=trained.nina', '--input=trained.nina', '--output=wrong.pgm'], 1);
     invoke('encode', ['--model=trained.nimg', "--input=$input", '--output=wrong.nimg'], 1);
     invoke('encode', $encode, 1);
@@ -390,7 +440,7 @@ function checkCli(bool $full): void
 function checkTraining(bool $full): void
 {
     if ($full) {
-        invoke('generate', ['--out=data', '--seed=42']);
+        invoke('generate', ['--out=data', '--seed=97']);
     } else {
         publish(['data/train/a.pgm' => pgm(16, 8, str_repeat("\x20\x70", 64)),
             'data/validation/b.pgm' => pgm(8, 8, str_repeat("\x60", 64))], [], false);

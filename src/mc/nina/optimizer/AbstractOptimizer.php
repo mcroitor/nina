@@ -2,6 +2,9 @@
 
 namespace mc\nina\optimizer;
 
+require_once __DIR__ . '/BiasAwareOptimizer.php';
+require_once __DIR__ . '/ParameterUpdates.php';
+
 use mc\nina\exception\ValidationException;
 use mc\nina\exception\ComputationException;
 

@@ -8,8 +8,8 @@
  *
  * Architecture:
  *   Square-level multi-class classifier evaluated across all 64 squares:
- *   68 Inputs -> 48 Hidden (Tanh) -> 24 Hidden (Tanh) -> 13 Outputs (Sigmoid)
- *   Total Trainable Weights: (68 * 48) + (48 * 24) + (24 * 13) = 3,264 + 1,152 + 312 = 4,728.
+ *   67 Inputs -> 48 Hidden (Tanh) -> 24 Hidden (Tanh) -> 13 Outputs (Softmax)
+ *   Total Trainable Weights: (67 * 48) + (48 * 24) + (24 * 13) = 3,216 + 1,152 + 312 = 4,680.
  *
  * 13 Square Classes:
  *   0: '.' (empty)
@@ -25,10 +25,10 @@ use mc\nina\Cell;
 use mc\nina\Layer;
 use mc\nina\Network;
 use mc\nina\activation\Tanh;
-use mc\nina\activation\Sigmoid;
+use mc\nina\activation\Softmax;
 use mc\nina\initializer\XavierInitializer;
 
-const CHESS_INPUT_SIZE = 68;
+const CHESS_INPUT_SIZE = 67;
 const CHESS_NUM_CLASSES = 13;
 
 /**
@@ -71,7 +71,7 @@ function chessSymbolToClass(string $symbol): int
 }
 
 /**
- * Builds the 68 -> 48 -> 24 -> 13 neural network for square classification.
+ * Builds the 67 -> 48 -> 24 -> 13 neural network for square classification.
  *
  * @param array<int> $hiddenSizes Default [48, 24]
  * @return Network
@@ -84,7 +84,7 @@ function createChessFenNetwork(array $hiddenSizes = [48, 24]): Network
     foreach ($hiddenSizes as $idx => $size) {
         $cells = [];
         for ($i = 0; $i < $size; $i++) {
-            $cells[] = Cell::Create("h{$idx}_{$i}", $prevSize, 0.0, new Tanh());
+            $cells[] = Cell::Create("h{$idx}_{$i}", $prevSize, 0.0, new Tanh(), true);
         }
         $layers[] = new Layer("hidden_" . ($idx + 1), $cells);
         $prevSize = $size;
@@ -94,7 +94,7 @@ function createChessFenNetwork(array $hiddenSizes = [48, 24]): Network
     $classes = getChessClasses();
     for ($c = 0; $c < CHESS_NUM_CLASSES; $c++) {
         $label = $classes[$c] === '.' ? 'empty' : $classes[$c];
-        $outputCells[] = Cell::Create("out_{$c}_{$label}", $prevSize, 0.0, new Sigmoid());
+        $outputCells[] = Cell::Create("out_{$c}_{$label}", $prevSize, 0.0, new Softmax(), true);
     }
     $layers[] = new Layer("output_layer", $outputCells);
 
@@ -239,7 +239,7 @@ function extractSquarePixels(\GdImage $img, int $row, int $col, array $geom): ar
 }
 
 /**
- * Extracts a 68-dimensional normalized feature vector in [0.0, 1.0] from a square pixel patch.
+ * Extracts a 67-dimensional normalized feature vector in [0.0, 1.0] from a square pixel patch.
  *
  * Uses scanline contour filling on the piece-ink mask (lum < 75):
  *   1. Thresholding at lum < 75 isolates pure piece ink (0 pixels on both empty light squares
@@ -247,17 +247,17 @@ function extractSquarePixels(\GdImage $img, int $row, int $col, array $geom): ar
  *   2. Filling between the leftmost and rightmost ink pixels on each row reconstructs the solid
  *      2D silhouette S(x, y) for both hollow White pieces and solid Black pieces.
  *
- * Feature Layout (68 features):
+ * Feature Layout (67 features):
  *   - f[0..35]  (36): 6x6 spatial grid of the reconstructed 2D piece silhouette S(x, y)
  *   - f[36..47] (12): 12 horizontal row-width profiles of S(x, y) (2px bands across 24x24 inner box)
  *   - f[48..59] (12): 12 vertical column-height profiles of S(x, y) (2px bands across 24x24 inner box)
- *   - f[60..67]  (8): Piece color fill ratio, silhouette area, inner white detail ratio,
- *                     crown segment complexity, bbox height, bbox width, asymmetry, and bias=1.0
+ *   - f[60..66]  (7): Piece color fill ratio, silhouette area, inner white detail ratio,
+ *                     crown segment complexity, bbox height, bbox width, asymmetry
  *
  * @param array<int, array<int, float>> $patch 2D pixel luminance array [0..255]
  * @param int $row Board row (0..7)
  * @param int $col Board col (0..7)
- * @return array<float> 68 floats in [0.0, 1.0]
+ * @return array<float> 67 floats in [0.0, 1.0]
  */
 function extractSquareFeatures(array $patch, int $row, int $col): array
 {
@@ -278,10 +278,9 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
     }
 
     if ($totalInk < 15) {
-        // Empty square: all spatial features 0.0, empty indicator = 1.0, bias = 1.0
+        // Empty square: all spatial features 0.0, empty indicator = 1.0
         $empty = array_fill(0, CHESS_INPUT_SIZE, 0.0);
         $empty[60] = 1.0; // Empty flag
-        $empty[67] = 1.0; // Bias
         return $empty;
     }
 
@@ -376,7 +375,7 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
         $features[] = $polarity * ($vBands[$i] / $maxV);
     }
 
-    // 3. Global descriptors (8 features: f[60..67])
+    // 3. Global descriptors (7 features: f[60..66])
     $minX = $size;
     $maxX = 0;
     $minY = $size;
@@ -421,7 +420,6 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
     $features[] = $bboxH;                                   // f[64]: Normalized piece height
     $features[] = $bboxW;                                   // f[65]: Normalized piece width
     $features[] = $asym;                                    // f[66]: Left-right asymmetry (Knights)
-    $features[] = 1.0;                                      // f[67]: Constant bias unit
 
     return $features;
 }
@@ -526,6 +524,9 @@ function detectPositionFromDiagram(Network $network, \GdImage $img, int $squareS
         for ($c = 0; $c < 8; $c++) {
             $patch = extractSquarePixels($img, $r, $c, $geom);
             $features = extractSquareFeatures($patch, $r, $c);
+            if ($network->GetLayer(0)->GetCell(0)->GetSize() === CHESS_INPUT_SIZE + 1) {
+                $features[] = 1.0; // Legacy models used a constant final input.
+            }
             $outputs = $network->Calculate($features);
 
             $bestClass = 0;

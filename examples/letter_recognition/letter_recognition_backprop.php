@@ -37,7 +37,7 @@ try {
     // Подготовка данных
     $trainingData = prepareTrainingDataFromConfig($config);
     printConfigInfo($config, $trainingData);
-    $backpropData = prepareBackpropData($trainingData, $model['architecture']['layer_size']);
+    $backpropData = prepareBackpropData($trainingData, 1);
     
     // Настройка тренера
     echo "🔧 Настройка Backpropagation тренера:\n";
@@ -111,7 +111,6 @@ try {
     }
 
 } catch (\Throwable $e) {
-    echo "❌ Ошибка: " . $e->getMessage() . "\n";
-    echo "Класс: " . get_class($e) . "\n";
-    echo "Файл: " . $e->getFile() . ":" . $e->getLine() . "\n";
+    fwrite(STDERR, "Ошибка: " . $e->getMessage() . "\\n");
+    exit(1);
 }

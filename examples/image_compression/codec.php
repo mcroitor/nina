@@ -26,7 +26,7 @@ function activation(array $sizes, int $layer): Sigmoid|Tanh
         ? new Sigmoid() : new Tanh();
 }
 
-function buildNetwork(string $profile, int $seed): Network
+function buildNetwork(string $profile, int $seed, bool $bias = false): Network
 {
     mt_srand($seed, MT_RAND_MT19937);
     $init = new XavierInitializer();
@@ -38,7 +38,7 @@ function buildNetwork(string $profile, int $seed): Network
         $out = $sizes[$i];
         for ($j = 0; $j < $out; ++$j) {
             $cells[] = new Cell(sprintf('L%02d_C%03d', $i, $j),
-                $init->initialize($in, $in, $out), activation($sizes, $i));
+                $init->initialize($in, $in, $out), activation($sizes, $i), $bias ? 0.0 : null);
         }
         $layers[] = new Layer(sprintf('L%02d', $i), $cells);
     }

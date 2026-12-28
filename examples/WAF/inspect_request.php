@@ -4,7 +4,7 @@
  * NiNa Web Application Firewall (WAF) - Request Inspector CLI
  *
  * Inspects HTTP query strings, form fields, headers, or JSON payloads using
- * the trained 24 -> 32 -> 16 -> 5 neural network model.
+ * the trained 23 -> 32 -> 16 -> 5 neural network model.
  *
  * Usage:
  *   1. Live showcase on diverse benign & attack payloads:
@@ -74,7 +74,7 @@ function printDetailedInspection(Network $network, string $payload): void
     // Display active extracted features
     echo "Active Extracted Signals (Top Features > 0.05):\n";
     echo "----------------------------------------------------------------------\n";
-    for ($i = 0; $i < WAF_INPUT_SIZE - 1; $i++) {
+    for ($i = 0; $i < WAF_INPUT_SIZE; $i++) {
         $val = $analysis['features'][$i];
         if ($val >= 0.05) {
             $barLen = (int)round($val * 20);
@@ -124,7 +124,7 @@ function runWafShowcase(Network $network): void
     $classInfo = getWafClassInfo();
 
     echo "\n====================================================================================\n";
-    echo "   🛡️  NiNa Neural WAF — Live Inspection Showcase (Architecture: 24 → 32 → 16 → 5)\n";
+    echo "   🛡️  NiNa Neural WAF — Live Inspection Showcase (Architecture: 23 → 32 → 16 → 5)\n";
     echo "====================================================================================\n\n";
 
     echo " Expected | Predicted | Threat% | WAF Action            | HTTP Request Payload\n";

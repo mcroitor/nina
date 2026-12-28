@@ -38,8 +38,8 @@
 {
   "model": {
     "architecture": {
-      "layers": 3,
-      "layer_size": 64,
+      "hidden_sizes": [32, 16],
+      "activation_function": "tanh",
       "input_size": 64
     },
     "output": {
@@ -99,8 +99,8 @@ php letter_recognition_multiobjective.php
 ```
 🧠 NiNa Neural Network
 ├── 📁 input: 64 пикселя (8×8 спрайт)
-├── 🔗 3 скрытых слоя по 64 нейрона
-├── 📊 output: среднее всех нейронов
+├── 🔗 Скрытые слои: 32 → 16 (Tanh)
+├── 📊 output: один нейрон Sigmoid
 └── 🎯 классификация: >0.5 = буква "а"
 ```
 
@@ -117,9 +117,18 @@ php letter_recognition_multiobjective.php
 
 ## 🔧 Настройка параметров
 
+Проверка из корня проекта:
+
+```sh
+php examples/letter_recognition/letter_recognition_backprop.php
+php examples/letter_recognition/test_letter_recognition.php examples/letter_recognition/models/seed97/letter_a_backprop_model.json examples/letter_recognition/pattern_a.txt
+```
+
+В комплекте `a_recognition_model.json` — снимок этого обучения. Новые запуски пишут в `models/seed97/`, чтобы сохранить прежние модели в `models/`.
+
 ### Архитектура сети
-- `layers`: количество слоев (по умолчанию: 3)
-- `layer_size`: размер каждого слоя (64)
+- `hidden_sizes`: ширина скрытых слоёв, по умолчанию `[32, 16]`
+- `activation_function`: активация скрытых слоёв. Выход всегда Sigmoid. Все нейроны имеют bias, seed обучения — 97. Для продолжения обучения нужна модель той же архитектуры. Старые модели с 64 выходами можно проверять через `test_letter_recognition.php`.
 - `input_size`: размер входа (64 для 8×8)
 
 ### Обучающие данные  

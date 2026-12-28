@@ -178,7 +178,7 @@ try {
     echo "✓ Сеть успешно загружена:\n";
     echo "  - Название: " . $network->GetName() . "\n";
     echo "  - Количество слоев: " . $network->GetNrLayers() . "\n";
-    echo "  - Размер слоя: " . $network->GetLayerSize() . "\n\n";
+    echo "  - Размер входа: " . $network->GetLayer(0)->GetCell(0)->GetSize() . "\n\n";
     
     // Шаг 2: Загрузка паттерна
     echo "Шаг 2: Загрузка паттерна для тестирования...\n";
@@ -193,7 +193,7 @@ try {
     displayPattern($pattern, "Загруженный паттерн (8x8)");
     
     // Расширяем паттерн до размера слоя сети
-    $layerSize = $network->GetLayerSize();
+    $layerSize = $network->GetLayer(0)->GetCell(0)->GetSize();
     $expandedPattern = expandInputToLayerSize($pattern, $layerSize);
     
     echo "  - Расширен до размера сети: " . count($expandedPattern) . " элементов\n\n";

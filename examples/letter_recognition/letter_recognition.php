@@ -120,8 +120,7 @@ try {
     echo "⚡ Эффективность: " . round(($usedGenerations / $genetic['generations']) * 100, 1) . "% от максимума\n";
 
 } catch (\Throwable $e) {
-    echo "❌ Ошибка: " . $e->getMessage() . "\n";
-    echo "Класс: " . get_class($e) . "\n";
-    echo "Файл: " . $e->getFile() . ":" . $e->getLine() . "\n";
+    fwrite(STDERR, "Ошибка: " . $e->getMessage() . "\\n");
+    exit(1);
 }
 

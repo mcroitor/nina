@@ -84,7 +84,7 @@ function nextPattern(int $index, array &$seen): string
 }
 
 command('Генерация PGM: 32/8/8, --expanded 256/32/32, --augmented или --rebalanced 768/32/32 + 32 holdout',
-    ['out' => null, 'seed' => 42, 'expanded' => false, 'augmented' => false, 'rebalanced' => false, 'force' => false],
+    ['out' => null, 'seed' => 97, 'expanded' => false, 'augmented' => false, 'rebalanced' => false, 'force' => false],
     function (array $args): void {
         mt_srand($args['seed'], MT_RAND_MT19937);
         $dir = $args['out'];

@@ -4,9 +4,8 @@
     "description": "Neural network for letter 'a' recognition on 8x8 pixel sprites",
     "architecture": {
       "input_size": 64,
-      "layers": 3,
-      "layer_size": 64,
-      "activation_function": "sigmoid"
+      "hidden_sizes": [32, 16],
+      "activation_function": "tanh"
     },
     "output": {
       "type": "classification",
@@ -71,7 +70,7 @@
   "output": {
     "save_model": true,
     "load_existing_model": false,
-    "model_directory": "./models/",
+    "model_directory": "./models/seed97/",
     "verbose": true,
     "show_progress": true,
     "test_cases": 6

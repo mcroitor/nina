@@ -1,5 +1,32 @@
 # API Documentation - NiNa Neural Network Library
 
+## Multiclass training and bias
+
+```php
+require_once __DIR__ . '/src/autoload.php'; // script in project root
+use mc\nina\activation\Softmax;
+use mc\nina\loss\CrossEntropy;
+use mc\nina\optimizer\SGD;
+
+$net = new Network('classes', [new Layer('output', [
+    new Cell('A', [1, 0], new Softmax(), 0.0),
+    new Cell('B', [0, 1], new Softmax(), 0.0),
+])]);
+$trainer = new BackpropagationTrainer($net, new CrossEntropy(), 0.1, new SGD());
+$p = $trainer->forwardPass([2, 1]); // [0.731059, 0.268941] rounded
+$loss = $trainer->lossFromLastForward([0, 1]); // 1.313262 rounded
+$trainer->backwardPass($p, [0, 1]);
+$updated = $net->Calculate([2, 1]);
+```
+
+All built-in Softmax cells in a layer share one normalization group, even when separated by other activations. A single member has output 1 and derivative 0. `getActivationDerivative()` gives the diagonal `p*(1-p)` for a member. Training uses the full Jacobian-vector product in linear time. `derivativeVector()` remains available for an explicit matrix. A custom Cell with built-in Softmax is rejected because the layer cannot safely bypass custom methods to collect logits. Custom activation derivatives still receive the pre-activation value.
+
+For a complete built-in Softmax output and the exact `CrossEntropy` class, `lossFromLastForward()` evaluates the cached logits. Targets may sum to a value other than one. With logits `[1000,-1000]` and target `[0,1]`, the loss is 2000; direct `CrossEntropy::calculate()` on probabilities still clips at epsilon. A manual backward pass in this mode requires the same prediction and a target matching the output width. After a failed forward pass, parameter changes or an update, call `forwardPass()` again. Do not interleave trainers on the same network.
+
+`Cell` accepts `?float $bias = null` after the activation. `getBias()` returns null when disabled. `setBias(float $bias)` changes only an enabled, finite value. `Cell::Create`, `Layer::Create` and `Network::Create` accept `withBias: true` for zero initialization. `initializeWeights()` zeros enabled biases; `Born()` preserves them. Neither DNA nor fan-in includes bias.
+
+`computeParameterGradients($input, $expected)` returns `weights` (the same shape as `computeGradients`) and `biases[layer][cell]` (float or null). Neither API updates parameters or optimizer state. Clipping applies first by value and then by joint per-cell norm, per sample and again after mini-batch averaging. L1/L2 apply to weights only. State is per Cell instance. With bias, implement `mc\nina\optimizer\BiasAwareOptimizer::updateWithBias(Cell $cell, array $gradients, float $biasGradient, float $learningRate): void`. Subclasses overriding `update()` must also implement the joint step. Built-in weight-only `update()` rejects enabled bias. There is no full rollback of earlier cell updates on a later numerical failure.
+
 ## Model serialization
 
 ```php
@@ -17,7 +44,9 @@ External collection keys are discarded. DNA keys and order are preserved. `Json(
 Standard networks use one JSON call per direction. Custom Layer JSON overrides retain the legacy path and may incur additional conversions.
 Subclasses defining any new method name need compatible signatures. The binary writer rejects subclasses and custom activations.
 
-`BinaryModelSerializer::save(Network $network, string $path, bool $overwrite = false): void` stages a local file in the destination directory. The directory must exist. Exclusive publication requires filesystem hard-link support. `load(string $path): Network` validates NINA 1.0, CRC32B, EOF and architecture. `loadWithDigest(string $path): array` additionally returns the raw SHA-256 and byte count as `[network, digest, bytes]`. Format errors raise `mc\nina\exception\SerializationException`. CRC detects accidental corruption; it does not authenticate a file.
+`BinaryModelSerializer::save(Network $network, string $path, bool $overwrite = false): void` stages a local file in the destination directory. The directory must exist. Exclusive publication requires filesystem hard-link support. `load(string $path): Network` validates NINA 1.0/1.1, CRC32B, EOF and architecture. `loadWithDigest(string $path): array` additionally returns the raw SHA-256 and byte count as `[network, digest, bytes]`. Format errors raise `mc\nina\exception\SerializationException`. CRC detects accidental corruption; it does not authenticate a file.
+
+Any enabled bias selects NINA 1.1. Readers limited to 1.0 cannot load it. JSON omits disabled biases and accepts a missing key or null. A numeric zero enables a trainable parameter. Older JSON readers may discard this parameter.
 
 Constructor limits (positive u32 within PHP integer range) are `maxBytes=16777216`, `maxNameBytes=65536` per name or DNA key, `maxLayers=4096`, `maxCells=32768` and `maxWeights=500000` per model. Adjust these to fit available memory; associative keys have higher overhead. Weight chunks contain at most 1024 doubles. See the [wire format](ru/NiNa-binary-format.ru.md).
 
@@ -633,14 +662,14 @@ $output = $tanh->activate(1.0);  // 0.76159
 use mc\nina\activation\Softmax;
 
 $softmax = new Softmax();
-$output = $softmax->activate(1.0); // Context dependent
+$output = $softmax->activateVector([2.0, 1.0]); // approximately [0.731059, 0.268941]
 ```
 
 **Characteristics:**
 
 - Range: (0, 1)
 - Application: Multi-class classification
-- Feature: Requires normalization across entire layer
+- Feature: Normalization across the Softmax group within a layer
 
 ---
 

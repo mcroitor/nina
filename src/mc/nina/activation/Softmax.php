@@ -20,11 +20,6 @@ namespace mc\nina\activation;
 class Softmax implements ActivationFunction
 {
     /**
-     * Maximum input value to prevent overflow
-     */
-    private const MAX_INPUT = 500.0;
-
-    /**
      * Apply the softmax activation function to a single value
      * 
      * Note: For proper softmax behavior, use activateVector() method
@@ -55,35 +50,22 @@ class Softmax implements ActivationFunction
             return [];
         }
 
-        // Find maximum value for numerical stability
-        $max = max($vector);
-        
-        // Prevent overflow by clamping max value
-        $max = min($max, self::MAX_INPUT);
+        foreach ($vector as $value) {
+            if (!is_numeric($value) || !is_finite((float)$value)) {
+                throw new \InvalidArgumentException('Softmax requires finite logits');
+            }
+        }
+        $max = (float)max($vector);
         
         // Calculate exponentials with shifted values
         $exponentials = [];
         $sum = 0.0;
         
         foreach ($vector as $value) {
-            $shiftedValue = $value - $max;
-            
-            // Prevent underflow for very negative values
-            if ($shiftedValue < -self::MAX_INPUT) {
-                $exp = 0.0;
-            } else {
-                $exp = exp($shiftedValue);
-            }
+            $exp = exp($value - $max);
             
             $exponentials[] = $exp;
             $sum += $exp;
-        }
-        
-        // Avoid division by zero
-        if ($sum == 0.0) {
-            // Return uniform distribution
-            $uniformProb = 1.0 / count($vector);
-            return array_fill(0, count($vector), $uniformProb);
         }
         
         // Normalize to get probabilities

@@ -236,7 +236,7 @@ class Network {
      * $large = Network::Create("deep_net", 5, 128, new Tanh());
      * ```
      */
-    public static function Create(string $name, int $nrLayers, int $layerSize, ?ActivationFunction $activationFunction = null): Network {
+    public static function Create(string $name, int $nrLayers, int $layerSize, ?ActivationFunction $activationFunction = null, bool $withBias = false): Network {
         // Validate parameters
         if (empty(trim($name))) {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
@@ -252,7 +252,7 @@ class Network {
         
         $layers = [];
         for ($i = 0; $i < $nrLayers; $i++) {
-            $layers[] = Layer::Create($layerSize, $activationFunction);
+            $layers[] = Layer::Create($layerSize, $activationFunction, $withBias);
         }
         return new Network($name, $layers);
     }
@@ -311,6 +311,9 @@ class Network {
                 $cell = $layer->GetCell($j);
                 $dna = $initializer->initialize($cell->GetSize(), $fanIn, $fanOut);
                 $cell->setDna($dna);
+                if ($cell->getBias() !== null) {
+                    $cell->setBias(0.0);
+                }
             }
         }
     }
