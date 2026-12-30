@@ -1,0 +1,8 @@
+{
+  "currency": "EUR",
+  "drinks": [
+    {"name": "Tea", "price": 2.5},
+    {"name": "Coffee", "price": 3}
+  ],
+  "open": true
+}
