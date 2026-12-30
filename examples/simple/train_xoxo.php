@@ -35,6 +35,22 @@ $TRAIN_DATA = [
         'target' => [1, 0, 0, 0, 0, 0, 0, 0, 0] // Opening: take top-left corner
     ],
     [
+        'input'  => [1, 0, 0, 0, 0, 0, 0, 0, 0],
+        'target' => [1, 0, 0, 0, 2, 0, 0, 0, 0] // O response: take center against corner opening
+    ],
+    [
+        'input'  => [0, 0, 1, 0, 0, 0, 0, 0, 0],
+        'target' => [0, 0, 1, 0, 2, 0, 0, 0, 0] // O response: take center against corner opening
+    ],
+    [
+        'input'  => [0, 0, 0, 0, 0, 0, 1, 0, 0],
+        'target' => [0, 0, 0, 0, 2, 0, 1, 0, 0] // O response: take center against corner opening
+    ],
+    [
+        'input'  => [0, 0, 0, 0, 0, 0, 0, 0, 1],
+        'target' => [0, 0, 0, 0, 2, 0, 0, 0, 1] // O response: take center against corner opening
+    ],
+    [
         'input'  => [1, 2, 0, 0, 0, 0, 0, 0, 0],
         'target' => [1, 2, 0, 1, 0, 0, 0, 0, 0] // Take middle-left
     ],

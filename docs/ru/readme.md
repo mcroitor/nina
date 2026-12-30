@@ -428,6 +428,8 @@ $cell->Born(int $mutationPercent): Cell
 
 [Байтовые n-граммы и хеширование признаков](../api.md#text-encoding). [Измерения кодирования и прогнозирования](../../benchmarks/text-encoding.md).
 
+[Пример распознавания языка кода](../../examples/code_language_detection/README.md) работает на комплектном наборе без доступа к сети. При обновлении с 1.2.0 проверьте [требования к PHP и изменения Softmax](../../CHANGELOG.md).
+
 ### 1.4.0
 
 Минимальная версия PHP — 8.3. [Разреженный вход](../api.md#sparse-prediction) и [результаты измерений](../../benchmarks/sparse-input.md).
