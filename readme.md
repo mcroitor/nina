@@ -1,10 +1,13 @@
 # NiNa - Neural Network Library for PHP
 
-[1.3.0 changes and compatibility notes (Russian)](CHANGELOG.md)
+[1.4.0 changes and compatibility notes (Russian)](CHANGELOG.md)
+
+PHP 8.3+ is required. For inputs with many zero values, see the
+[sparse prediction example](docs/api.md#sparse-prediction) and [benchmark results](benchmarks/sparse-input.md).
 
 See [multiclass training with optional bias](docs/api.md#multiclass-training-and-bias) and the [1.3.0 measurements](benchmarks/softmax-bias.md).
 
-![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue.svg)
+![PHP Version](https://img.shields.io/badge/PHP-8.3%2B-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)
 

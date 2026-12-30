@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 
-// PHP 8.2+. Use the dataset seed for initialization and shuffling.
+// PHP 8.3+. Use the dataset seed for initialization and shuffling.
 require_once __DIR__ . '/metrics.php';
 
-if ($argc !== 4 || PHP_VERSION_ID < 80200) {
-    fwrite(STDERR, "PHP 8.2+: php benchmarks/derivatives.php T1 T2 DATA\n");
+if ($argc !== 4 || PHP_VERSION_ID < 80300) {
+    fwrite(STDERR, "PHP 8.3+: php benchmarks/derivatives.php T1 T2 DATA\n");
     exit(2);
 }
 if ($argv[1] === 'worker') {

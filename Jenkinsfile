@@ -10,7 +10,7 @@ pipeline {
     }
 
     environment {
-        PHP_VERSION = '8.1'
+        PHP_VERSION = '8.3'
     }
 
     stages {
@@ -39,6 +39,7 @@ pipeline {
                     sh 'php test_parameter_gradients.php'
                     sh 'php test_cached_derivatives.php'
                     sh 'php test_bias.php'
+                    sh 'php test_sparse_input.php'
                     sh 'php test_example_models.php'
                     sh 'php ../examples/image_compression/test.php --full'
                 }

@@ -7,6 +7,8 @@ use mc\nina\exception\NetworkException;
 use mc\nina\exception\SerializationException;
 use mc\nina\activation\ActivationFunction;
 use mc\nina\initializer\Initializer;
+use mc\nina\vector\SparseVector;
+use mc\nina\exception\ComputationException;
 
 /**
  * Complete neural network composed of sequential layers.
@@ -520,6 +522,30 @@ class Network {
                     'layer calculation',
                     "Failed to calculate layer {$layerIndex} in network '{$this->name}': " . $e->getMessage()
                 );
+            }
+        }
+        return $result;
+    }
+
+    /** Strict first-layer input; subsequent layers use normal dense inference. */
+    public function calculateSparse(SparseVector $input): array
+    {
+        $result = null;
+        foreach ($this->layers as $index => $layer) {
+            if ($result === null) {
+                if ($layer::class !== Layer::class) {
+                    throw NetworkException::incompatibleOperation('calculateSparse', 'Custom first Layer');
+                }
+                $result = Cell::evaluateSparseCells(
+                    iterator_to_array($layer->cellsInOrder(), false), $input, $layer->GetName()
+                );
+            } else {
+                $result = $layer->Calculate($result);
+            }
+            foreach ($result as $value) {
+                if (!is_finite($value)) {
+                    throw ComputationException::invalidNumericalValue($value, "output of layer $index");
+                }
             }
         }
         return $result;

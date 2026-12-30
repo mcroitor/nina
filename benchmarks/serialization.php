@@ -121,9 +121,9 @@ if (($argv[1] ?? '') === 'worker') {
     echo json_encode(worker(...array_slice($argv, 2)), JSON_THROW_ON_ERROR);
     exit;
 }
-if (PHP_VERSION_ID < 80200 || !in_array($argc, [2, 3], true) || !is_dir($argv[1])
+if (PHP_VERSION_ID < 80300 || !in_array($argc, [2, 3], true) || !is_dir($argv[1])
     || !preg_match('/^--seed=([0-9]{1,9})$/D', $argv[2] ?? '--seed=97', $match)) {
-    fwrite(STDERR, "PHP 8.2+: php -n benchmarks/serialization.php BASELINE_DIR [--seed=97] > measurements.json\n");
+    fwrite(STDERR, "PHP 8.3+: php -n benchmarks/serialization.php BASELINE_DIR [--seed=97] > measurements.json\n");
     exit(2);
 }
 $seed = $match[1];

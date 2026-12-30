@@ -2,6 +2,8 @@
 
 namespace mc\nina;
 
+use mc\nina\vector\SparseVector;
+
 use mc\nina\activation\ActivationFunction;
 use mc\nina\activation\ReLU;
 use mc\nina\activation\Softmax;
@@ -36,6 +38,7 @@ class Cell
      * @var array<float>
      */
     private array $dna;
+    private bool $listWeights;
     
     /**
      * Activation function for this cell
@@ -124,6 +127,7 @@ class Cell
         }
         $this->bias = $bias;
         $this->dna = $dna;
+        $this->listWeights = array_is_list($dna);
         $this->activationFunction = $activationFunction ?? new ReLU(); // Default to ReLU
     }
 
@@ -465,14 +469,44 @@ class Cell
      */
     public static function evaluateCells(array $cells, array $values, string $layerName, ?int $layerIndex = null): array
     {
+        return self::evaluateLayer($cells, $values, $layerName, $layerIndex, null);
+    }
+
+    /** @internal Sparse inference never writes training state. */
+    public static function evaluateSparseCells(array $cells, SparseVector $input, string $layerName): array
+    {
+        return self::evaluateLayer($cells, $input->entries(), $layerName, null, $input->dimension());
+    }
+
+    private function sparseDotProduct(array $entries): float
+    {
+        if (!$this->listWeights) {
+            throw NetworkException::incompatibleOperation('calculateSparse', 'Weights must be a list');
+        }
+        $sum = $this->bias ?? 0.0;
+        foreach ($entries as $i => $value) {
+            $sum += $value * $this->dna[$i];
+        }
+        if (!is_finite($sum)) {
+            throw ComputationException::invalidNumericalValue($sum, "weighted sum in '{$this->name}'");
+        }
+        return $sum;
+    }
+
+    private static function evaluateLayer(
+        array $cells, array $values, string $layerName, ?int $layerIndex, ?int $sparseDimension
+    ): array {
         $cache = $layerIndex !== null;
         $numeric = null;
-        $size = count($values);
+        $size = $sparseDimension ?? count($values);
         $result = [];
         $group = $logits = [];
         try {
             foreach ($cells as $index => $cell) {
                 if ($cell::class !== self::class) {
+                    if ($sparseDimension !== null) {
+                        throw NetworkException::incompatibleOperation('calculateSparse', 'Custom first-layer Cell');
+                    }
                     if ($cell->GetActivationFunction()::class === Softmax::class) {
                         throw NetworkException::incompatibleOperation('Softmax', 'Custom Cell cannot supply group logits');
                     }
@@ -481,19 +515,25 @@ class Cell
                     continue;
                 }
                 $cell->checkInputSize($size);
-                $numeric ??= self::validateInputs($values);
-                if ($cell->activationFunction::class === Softmax::class) {
+                $softmax = $cell->activationFunction::class === Softmax::class;
+                if ($sparseDimension !== null) {
+                    $sum = $cell->sparseDotProduct($values);
+                } else {
+                    $numeric ??= self::validateInputs($values);
+                    $sum = $cell->dotProduct($numeric, $softmax || $cache);
+                }
+                if ($softmax) {
                     $group[count($result)] = $cell;
-                    $logits[] = $cell->dotProduct($numeric, true);
+                    $logits[] = $sum;
                     $result[] = null;
                     continue;
                 }
                 if (!$cache) {
-                    $result[] = $cell->activateSum($cell->dotProduct($numeric, false));
+                    $result[] = $cell->activateSum($sum);
                     continue;
                 }
                 $cell->lastInputs = $values;
-                $cell->lastWeightedSum = $cell->dotProduct($numeric, true);
+                $cell->lastWeightedSum = $sum;
                 $cell->lastActivation = $cell->activationFunction->activate($cell->lastWeightedSum);
                 $result[] = $cell->lastActivation;
             }
@@ -880,6 +920,7 @@ class Cell
             $dna[$index] = (float)$value;
         }
         $this->dna = $dna;
+        $this->listWeights = array_is_list($dna);
         $this->invalidateForward();
     }
 

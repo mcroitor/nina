@@ -4,7 +4,7 @@ Welcome to NiNa! This guide will help you get started with the library in just a
 
 ## 📋 Prerequisites
 
-- PHP 8.0 or higher
+- PHP 8.3 or higher
 - Basic understanding of neural networks
 - Text editor or IDE
 
