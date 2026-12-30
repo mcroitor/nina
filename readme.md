@@ -189,6 +189,8 @@ nina/
 
 Encode raw bytes as sparse features with [byte n-grams and feature hashing](docs/api.md#text-encoding). See the [encoding and prediction benchmarks](benchmarks/text-encoding.md).
 
+Try the [code language detection example](examples/code_language_detection/README.md) with its bundled offline dataset. When upgrading from 1.2.0, check the [PHP 8.3 requirement and Softmax compatibility notes](CHANGELOG.md).
+
 ### 1.4.0
 
 NiNa now requires PHP 8.3+. For inputs with many zero values, see the [sparse prediction example](docs/api.md#sparse-prediction) and [benchmark results](benchmarks/sparse-input.md). See the [changes and compatibility notes (Russian)](CHANGELOG.md).
