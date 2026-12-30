@@ -1,0 +1,8 @@
+{
+  "timezone": "UTC",
+  "alarms": [
+    {"time": "08:30", "repeat": true},
+    {"time": "17:15", "repeat": false}
+  ],
+  "volume": 4
+}

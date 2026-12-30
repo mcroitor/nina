@@ -1,0 +1,8 @@
+{
+  "band": "FM",
+  "stations": [
+    {"name": "Coast", "frequency": 92.1},
+    {"name": "Hills", "frequency": 98.7}
+  ],
+  "muted": false
+}
