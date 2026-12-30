@@ -4,6 +4,8 @@
 
 Запуск из корня проекта, PHP CLI 8.3+ с `proc_open`. Библиотека загружается из `src/autoload.php`. Команды выводят JSON в stdout или сохраняют его по `--out=путь`. Пример одиночного запуска с недоступными энергосчётчиками: [example.json](example.json).
 
+NiNa 1.4.1: [байтовые n-граммы и хеширование](text-encoding.md), команда `php -n benchmarks/text-encoding.php`.
+
 NiNa 1.4.0: [разреженный вход](sparse-input.md), команда `php -n benchmarks/sparse-input.php`.
 
 ```sh

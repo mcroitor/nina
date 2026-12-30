@@ -40,6 +40,7 @@ pipeline {
                     sh 'php test_cached_derivatives.php'
                     sh 'php test_bias.php'
                     sh 'php test_sparse_input.php'
+                    sh 'php test_text_encoder.php'
                     sh 'php test_example_models.php'
                     sh 'php ../examples/image_compression/test.php --full'
                 }

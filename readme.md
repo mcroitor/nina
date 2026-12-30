@@ -1,12 +1,5 @@
 # NiNa - Neural Network Library for PHP
 
-[1.4.0 changes and compatibility notes (Russian)](CHANGELOG.md)
-
-PHP 8.3+ is required. For inputs with many zero values, see the
-[sparse prediction example](docs/api.md#sparse-prediction) and [benchmark results](benchmarks/sparse-input.md).
-
-See [multiclass training with optional bias](docs/api.md#multiclass-training-and-bias) and the [1.3.0 measurements](benchmarks/softmax-bias.md).
-
 ![PHP Version](https://img.shields.io/badge/PHP-8.3%2B-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)
@@ -182,9 +175,27 @@ nina/
 │           ├── initializer/# Xavier, He, RandomUniform initializers
 │           ├── loss/       # MSE and Cross-Entropy loss functions
 │           ├── optimizer/  # SGD, Adam, RMSprop optimizers
-│           └── schedule/   # Learning rate decay schedules
+│           ├── schedule/   # Learning rate decay schedules
+│           ├── text/       # Byte n-grams and feature hashing
+│           └── vector/     # Sparse input vectors
 └── tests/                  # Automated unit and integration test suites
 ```
+
+---
+
+## Last Changes
+
+### 1.4.1
+
+Encode raw bytes as sparse features with [byte n-grams and feature hashing](docs/api.md#text-encoding). See the [encoding and prediction benchmarks](benchmarks/text-encoding.md).
+
+### 1.4.0
+
+NiNa now requires PHP 8.3+. For inputs with many zero values, see the [sparse prediction example](docs/api.md#sparse-prediction) and [benchmark results](benchmarks/sparse-input.md). See the [changes and compatibility notes (Russian)](CHANGELOG.md).
+
+### 1.3.0
+
+Added [multiclass training with grouped Softmax and optional bias](docs/api.md#multiclass-training-and-bias). See the [benchmark results](benchmarks/softmax-bias.md).
 
 ---
 

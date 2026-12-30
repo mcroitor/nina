@@ -1,5 +1,55 @@
 # API Documentation - NiNa Neural Network Library
 
+## Text encoding
+
+Run from the project root with PHP 8.3 or later:
+
+```php
+<?php
+require 'src/autoload.php';
+use mc\nina\text\{HashingEncoder, NGramEncoder};
+
+$encoder = new HashingEncoder(dimension: 16, n: 3, normalization: 'none');
+echo implode(', ', iterator_to_array((new NGramEncoder(3))->grams('ababa'))), PHP_EOL;
+// aba, bab, aba
+$json = json_encode($encoder->toArray(), JSON_THROW_ON_ERROR);
+$restored = HashingEncoder::fromArray(json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+$input = $restored->encode('ababa');
+echo json_encode($input->entries(), JSON_THROW_ON_ERROR), PHP_EOL; // {"14":3}
+```
+
+`mc\nina\text\TextEncoder` exposes `encode(string $text): SparseVector` and `toArray(): array`.
+Use `$network->calculateSparse($input)` with a first layer matching the dimension.
+Save the encoder configuration alongside the model and reuse it for every prediction.
+For `new HashingEncoder()` the complete configuration is:
+
+```json
+{"type":"hashing","version":"byte-ngram-v1","unit":"byte","hash":"crc32-low-bits","n":3,"dimension":4096,"normalization":"l2"}
+```
+
+`HashingEncoder::fromArray()` requires exactly these keys in any order. The first four
+values are fixed. `n` is an integer from 1 to 8, `dimension` an integer power of two
+from 2 to 16777216, and `normalization` either `none` or `l2`. Invalid configurations
+throw `InvalidArgumentException`.
+
+`NGramEncoder::grams()` yields overlapping byte windows at offsets 0 through L−n.
+All bytes are significant, including case, BOM, NUL, spaces and line endings. A window
+can split a UTF-8 character. For example, `я` occupies two UTF-8 bytes and yields one
+window when n=2. Each window adds one to `crc32($gram) & ($dimension - 1)`.
+Different windows can share a bucket. `none` returns counts; `l2` divides each count
+by the Euclidean norm of the combined counts. A short or empty input stays all zero.
+
+| Bytes | n | Dimension | Counts | L2 values |
+|---|---:|---:|---|---|
+| `abcde` | 3 | 16 | 2:1, 9:1, 15:1 | 1/√3 each |
+| `ababa` | 3 | 16 | 14:3 | 14:1 |
+| `aaaa` | 3 | 4096 | 813:2 | 813:1 |
+| `ab` | 3 | 4096 | empty | empty |
+| empty | 1 | 16 | empty | empty |
+
+For fixed n, encoding takes O(L + K log K) time and O(K) extra space for K occupied
+buckets. Hashing discards feature identities and cannot recover the original text.
+
 ## Sparse prediction
 
 NiNa 1.4.0 requires PHP 8.3+. Run this example from the project root:

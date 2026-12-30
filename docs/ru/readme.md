@@ -1,11 +1,6 @@
 # NiNa - Библиотека нейронных сетей для PHP
 
-[Версия 1.1.0: изменения и рекомендации по обновлению](../../CHANGELOG.md)
-
 ![PHP Версия](https://img.shields.io/badge/PHP-8.3%2B-blue.svg)
-
-С версии 1.4.0 доступен [разреженный вход](../api.md#sparse-prediction).
-См. [результаты измерений](../../benchmarks/sparse-input.md).
 ![Лицензия](https://img.shields.io/badge/License-MIT-green.svg)
 ![Тесты](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)
 
@@ -426,6 +421,20 @@ $cell->Born(int $mutationPercent): Cell
 - **[Документация по исключениям](docs/exceptions.md)**: Комплексное руководство по обработке ошибок
 - **[Набор тестов](tests/)**: Примеры и тестовые случаи
 - **[Активационные функции](src/mc/nina/activation/)**: Математические реализации
+
+## Last Changes
+
+### 1.4.1
+
+[Байтовые n-граммы и хеширование признаков](../api.md#text-encoding). [Измерения кодирования и прогнозирования](../../benchmarks/text-encoding.md).
+
+### 1.4.0
+
+Минимальная версия PHP — 8.3. [Разреженный вход](../api.md#sparse-prediction) и [результаты измерений](../../benchmarks/sparse-input.md).
+
+### 1.3.0
+
+[Групповой Softmax и обучаемые смещения](../api.md#multiclass-training-and-bias). [История изменений и совместимость](../../CHANGELOG.md).
 
 ## 🤝 Вклад в проект
 
