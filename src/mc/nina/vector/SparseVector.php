@@ -1,0 +1,65 @@
+<?php
+declare(strict_types=1);
+
+namespace mc\nina\vector;
+
+use InvalidArgumentException;
+
+final readonly class SparseVector
+{
+    /** @var array<int,float> Nonzero entries in ascending index order. */
+    private array $entries;
+
+    public function __construct(private int $dimension, array $values)
+    {
+        if ($dimension < 1) {
+            throw new InvalidArgumentException('Dimension must be positive');
+        }
+        $entries = [];
+        foreach ($values as $index => $value) {
+            if (!is_int($index) || $index < 0 || $index >= $dimension) {
+                throw new InvalidArgumentException("Invalid index for dimension $dimension: $index");
+            }
+            if ((!is_int($value) && !is_float($value)) || !is_finite($value)) {
+                throw new InvalidArgumentException("Expected a finite number at index $index");
+            }
+            if ($value != 0.0) {
+                $entries[$index] = (float)$value;
+            }
+        }
+        ksort($entries, SORT_NUMERIC);
+        $this->entries = $entries;
+    }
+
+    public function dimension(): int
+    {
+        return $this->dimension;
+    }
+
+    public function nnz(): int
+    {
+        return count($this->entries);
+    }
+
+    public function entries(): array
+    {
+        return $this->entries;
+    }
+
+    public static function fromDense(array $values): self
+    {
+        if (!$values || !array_is_list($values)) {
+            throw new InvalidArgumentException('Expected a non-empty dense list');
+        }
+        return new self(count($values), $values);
+    }
+
+    public function toDense(): array
+    {
+        $dense = array_fill(0, $this->dimension, 0.0);
+        foreach ($this->entries as $index => $value) {
+            $dense[$index] = $value;
+        }
+        return $dense;
+    }
+}

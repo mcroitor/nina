@@ -2,7 +2,10 @@
 
 [Версия 1.1.0: изменения и рекомендации по обновлению](../../CHANGELOG.md)
 
-![PHP Версия](https://img.shields.io/badge/PHP-8.0%2B-blue.svg)
+![PHP Версия](https://img.shields.io/badge/PHP-8.3%2B-blue.svg)
+
+С версии 1.4.0 доступен [разреженный вход](../api.md#sparse-prediction).
+См. [результаты измерений](../../benchmarks/sparse-input.md).
 ![Лицензия](https://img.shields.io/badge/License-MIT-green.svg)
 ![Тесты](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)
 

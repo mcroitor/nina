@@ -12,9 +12,13 @@
  * 
  * @package NiNa
  * @author Mihail Croitor
- * @version 1.3.0
+ * @version 1.4.0
  * @since 1.0.0
  */
+
+if (PHP_VERSION_ID < 80300) {
+    throw new RuntimeException('NiNa requires PHP 8.3 or later');
+}
 
 // Define base directory for the library
 define('NINA_BASE_DIR', __DIR__);
@@ -190,7 +194,7 @@ if (!class_exists('RandomUniformInitializer', false)) {
 }
 
 // Version and info constants
-define('NINA_VERSION', '1.3.0');
+define('NINA_VERSION', '1.4.0');
 define('NINA_AUTHOR', 'Mihail Croitor');
 
 // Optional: Display loading message for debugging

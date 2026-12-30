@@ -1,5 +1,34 @@
 # API Documentation - NiNa Neural Network Library
 
+## Sparse prediction
+
+NiNa 1.4.0 requires PHP 8.3+. Run this example from the project root:
+
+```php
+<?php
+require 'src/autoload.php';
+use mc\nina\{Cell, Layer, Network};
+use mc\nina\vector\SparseVector;
+
+$cell = new Cell('relu', [3, 1, 0, 2, 4], null, 0.5);
+$net = new Network('demo', [new Layer('first', [$cell])]);
+$x = new SparseVector(5, [4 => -1, 0 => 2, 2 => 0]);
+echo $net->calculateSparse($x)[0], PHP_EOL; // 2.5
+```
+
+`dimension()` is the positive input width. `entries()` returns a sorted map of zero-based
+integer indices to nonzero floats; `nnz()` counts them. Supply finite integers or floats.
+PHP may coerce duplicate keys before construction: accumulate repeated features yourself.
+An empty map is valid. `SparseVector::fromDense($list)` requires a nonempty list;
+`toDense()` explicitly allocates a list of the full width.
+
+`calculateSparse()` requires standard first-layer `Layer` and `Cell` classes with list
+weights of exactly the input width. It preserves training caches and uses normal dense
+prediction after the first layer. There is no automatic padding, truncation or path selection.
+Construction costs O(K log K) for K entries, and H cells perform H × K products.
+Weights still occupy O(DH) space. For dense data, prefer `Calculate()` and measure
+preparation costs separately. Training continues to accept dense arrays only.
+
 ## Multiclass training and bias
 
 ```php
