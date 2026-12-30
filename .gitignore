@@ -72,3 +72,4 @@ examples/*.model
 examples/demo_model.json
 examples/xor_model.json
 /benchmarks/sparse-input-results/
+/benchmarks/text-encoding-results/
