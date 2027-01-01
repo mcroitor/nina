@@ -49,8 +49,8 @@ class Layer {
      * @example
      * ```php
      * $cells = [
-     *     new Cell("cell1", [0.5, -0.3]),
-     *     new Cell("cell2", [0.1, 0.8])
+     *     new Cell("cell1", [5, 3]),
+     *     new Cell("cell2", [1, 8])
      * ];
      * $layer = new Layer("hidden_layer", $cells);
      * ```
@@ -79,7 +79,7 @@ class Layer {
         }
         
         $this->name = trim($name);
-        $this->cells = $cells;
+        $this->cells = array_values($cells);
     }
 
     /**
@@ -150,15 +150,15 @@ class Layer {
     }
 
     /**
-     * Processes input data through all cells in the layer in parallel.
+     * Evaluates cells in insertion order with one shared input.
      * 
      * Each cell in the layer receives the same input array and produces its own output.
      * The result is an array containing the output from each cell in the layer.
-     * This implements parallel processing of inputs across multiple neurons.
+     * Built-in Softmax outputs are normalized together after collecting logits.
      * 
-     * @param array<float> $values Input values to process (must be non-empty)
+     * @param list<int> $values Nonempty list of input bytes
      * 
-     * @return array<float> Array of outputs from all cells in the layer
+     * @return list<int> One byte per cell
      * 
      * @throws ValidationException When input array is empty
      * @throws LayerException When any cell calculation fails
@@ -166,7 +166,7 @@ class Layer {
      * @example
      * ```php
      * $layer = new Layer("layer1", [$cell1, $cell2, $cell3]);
-     * $input = [1.0, 0.5, -0.2];
+     * $input = [1, 5, 2];
      * $outputs = $layer->Calculate($input); // Returns [output1, output2, output3]
      * ```
      */
@@ -181,7 +181,7 @@ class Layer {
     /** @internal Cached pass for BackpropagationTrainer. */
     public function forwardPassForTraining(array $values, int $layerIndex): array {
         $cells = $this->cells;
-        if (static::class !== self::class || !function_exists('array_is_list') || !array_is_list($cells)) {
+        if (static::class !== self::class) {
             // Custom layers may implement their own indexed cell access.
             $cells = [];
             $size = $this->GetSize();
@@ -196,7 +196,7 @@ class Layer {
      * Factory method to create a layer with uniform cells.
      * 
      * Creates a new layer with the specified number of cells, each initialized
-     * with random weights and the specified activation function. All cells will have
+     * with zero weights and the specified activation function. All cells will have
      * the same number of weights equal to the layer size.
      * 
      * Useful for creating standard layer architectures quickly.
@@ -217,7 +217,7 @@ class Layer {
      * $layer3 = Layer::Create(5, new Sigmoid());
      * ```
      */
-    public static function Create(int $size, ?ActivationFunction $activationFunction = null, bool $withBias = false): Layer {
+    public static function Create(int $size, ?ActivationFunction $activationFunction = null): Layer {
         // Validate size
         if ($size <= 0) {
             throw LayerException::invalidSize($size, 'layer size must be positive');
@@ -226,7 +226,7 @@ class Layer {
         $name = \mc\uuid();
         $cells = [];
         for( $i = 0; $i < $size; $i++ ) {
-            $cells[] = new Cell(\mc\uuid(), \mc\array_create($size), $activationFunction, $withBias ? 0.0 : null);
+            $cells[] = new Cell(\mc\uuid(), \mc\array_create($size), $activationFunction);
         }
         return new Layer($name, $cells);
     }
@@ -244,7 +244,7 @@ class Layer {
      * ```php
      * $layer->Print();
      * // Output: Layer: hidden_layer_1
-     * //         cell1 (ReLU): 0.5 -0.3 0.8
+     * //         cell1 (relu): 5 3 8
      * //         cell2 (ReLU): 0.1 0.7 -0.2
      * ```
      */
@@ -271,7 +271,7 @@ class Layer {
      * 
      * @example
      * ```php
-     * $json = '{"name":"layer1","cells":[{"name":"cell1","dna":[0.5,-0.3]}]}';
+     * $json = '{"name":"layer1","cells":[{"name":"cell1","dna":[5,3]}]}';
      * $layer = Layer::Load($json);
      * ```
      */
@@ -367,8 +367,9 @@ class Layer {
             $data["cells"][] = get_class($cell) === Cell::class ? $cell->toArray() : [
                 "name"=> $cell->GetName(),
                 "dna" => $cell->GetDna(),
-                "activation" => $cell->GetActivationFunction()->getName()
-            ] + ($cell->getBias() === null ? [] : ['bias' => $cell->getBias()]);
+                "activation" => $cell->GetActivationFunction()->getName(),
+                'bias' => $cell->getBias(),
+            ];
         }
         
         return $data;

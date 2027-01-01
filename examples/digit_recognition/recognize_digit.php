@@ -20,14 +20,14 @@ require_once __DIR__ . '/common.php';
 
 use mc\nina\Network;
 
-$modelFile = __DIR__ . DIRECTORY_SEPARATOR . 'digit_model.json';
+$modelFile = __DIR__ . DIRECTORY_SEPARATOR . 'digit_model.nina';
 if (!file_exists($modelFile)) {
     fwrite(STDERR, "Model file not found: {$modelFile}\n");
     fwrite(STDERR, "Please run 'php examples/digit_recognition/train_digits.php' first.\n");
     exit(1);
 }
 
-$network = Network::Load((string)file_get_contents($modelFile));
+$network = (new \mc\nina\serialization\BinaryModelSerializer())->load($modelFile);
 
 // Parse CLI arguments
 if ($argc > 1) {

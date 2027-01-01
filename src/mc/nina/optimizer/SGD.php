@@ -4,7 +4,6 @@ namespace mc\nina\optimizer;
 
 use mc\nina\Cell;
 use mc\nina\exception\ValidationException;
-use mc\nina\exception\ComputationException;
 
 /**
  * Stochastic Gradient Descent (SGD) optimizer.
@@ -70,40 +69,16 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         $this->nesterov = $nesterov;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
-        $this->validateLearningRate($learningRate);
-        
-        $dna = $cell->GetDna();
-        $size = count($dna);
-
-        if (count($gradients) !== $size) {
-            throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
-        }
-
         $cellKey = $cell;
-        $width = $size;
-        $size += (int)($db !== null);
+        $size = count($gradients);
         if ($this->momentum > 0.0 && !isset($this->velocities[$cellKey])) {
             $this->velocities[$cellKey] = array_fill(0, $size, 0.0);
         }
 
         $deltas = [];
-        for ($i = 0; $i < $size; $i++) {
-            $gradient = $i === $width ? $db : $gradients[$i];
-            if (!is_numeric($gradient)) {
-                throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
-            }
-            $g = (float)$gradient;
-            if (!is_finite($g)) {
-                throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-            }
-
-            // Apply regularization (L1 / L2)
-            if ($i < $width) {
-                $g = $this->applyRegularization($g, $dna[$i]);
-            }
-
+        foreach ($gradients as $i => $g) {
             if ($this->momentum > 0.0) {
                 // v = momentum * v + g
                 $this->velocities[$cellKey][$i] = $this->momentum * $this->velocities[$cellKey][$i] + $g;
@@ -120,7 +95,6 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
             $deltas[] = -$learningRate * $step;
         }
 
-        unset($dna); // Release the read snapshot before writing to the cell.
         $this->commitDeltas($cell, $deltas);
     }
 

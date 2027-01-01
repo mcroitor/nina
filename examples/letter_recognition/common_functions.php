@@ -252,7 +252,7 @@ function prepareBackpropData(array $trainingData, ?int $layerSize = null): array
                 $target = adjustInputToLayerSize($target, $layerSize);
             }
         } else {
-            $targetVal = $sample['target_avg'] ?? ($sample['expected'] ? 0.8 : 0.2);
+            $targetVal = $sample['target_avg'] ?? ($sample['expected'] ? 204 : 51);
             $size = $layerSize ?? count($sample['input']);
             $target = array_fill(0, $size, $targetVal);
         }
@@ -544,7 +544,7 @@ function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Net
                     throw new RuntimeException("Несовместимая ширина слоя $i");
                 }
                 foreach ($layer->cellsInOrder() as $cell) {
-                    if ($cell->GetSize() !== $width || $cell->getBias() === null ||
+                    if ($cell->GetSize() !== $width ||
                         $cell->GetActivationFunction()->getName() !== $type) {
                         throw new RuntimeException("Несовместимый нейрон слоя $i");
                     }
@@ -565,7 +565,7 @@ function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Net
         $fn = $i === count($sizes) - 1 ? new \mc\nina\activation\Sigmoid() : $activation;
         $cells = [];
         for ($j = 0; $j < $size; ++$j) {
-            $cells[] = Cell::Create("c{$i}_$j", $inputSize, 0.0, $fn, true);
+            $cells[] = Cell::Create("c{$i}_$j", $inputSize, 0, $fn);
         }
         $layers[] = new Layer("layer_$i", $cells);
         $inputSize = $size;

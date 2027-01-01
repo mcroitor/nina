@@ -8,8 +8,7 @@
  *
  * Architecture:
  *   Square-level multi-class classifier evaluated across all 64 squares:
- *   67 Inputs -> 48 Hidden (Tanh) -> 24 Hidden (Tanh) -> 13 Outputs (Softmax)
- *   Total Trainable Weights: (67 * 48) + (48 * 24) + (24 * 13) = 3,216 + 1,152 + 312 = 4,680.
+ *   67 descriptors -> positive and negative channels -> 13 Softmax outputs
  *
  * 13 Square Classes:
  *   0: '.' (empty)
@@ -24,12 +23,11 @@ require_once __DIR__ . '/../../src/autoload.php';
 use mc\nina\Cell;
 use mc\nina\Layer;
 use mc\nina\Network;
-use mc\nina\activation\Tanh;
 use mc\nina\activation\Softmax;
-use mc\nina\initializer\XavierInitializer;
 
-const CHESS_INPUT_SIZE = 67;
+const CHESS_INPUT_SIZE = 134;
 const CHESS_NUM_CLASSES = 13;
+const CHESS_MODEL = __DIR__ . '/chess_fen_byte.nina';
 
 /**
  * Returns the 13 class symbols (index 0..12).
@@ -71,37 +69,20 @@ function chessSymbolToClass(string $symbol): int
 }
 
 /**
- * Builds the 67 -> 48 -> 24 -> 13 neural network for square classification.
+ * Builds a linear Softmax classifier with room for signed changes in logits.
  *
- * @param array<int> $hiddenSizes Default [48, 24]
  * @return Network
  */
-function createChessFenNetwork(array $hiddenSizes = [48, 24]): Network
+function createChessFenNetwork(): Network
 {
-    $layers = [];
-    $prevSize = CHESS_INPUT_SIZE;
-
-    foreach ($hiddenSizes as $idx => $size) {
-        $cells = [];
-        for ($i = 0; $i < $size; $i++) {
-            $cells[] = Cell::Create("h{$idx}_{$i}", $prevSize, 0.0, new Tanh(), true);
-        }
-        $layers[] = new Layer("hidden_" . ($idx + 1), $cells);
-        $prevSize = $size;
-    }
-
     $outputCells = [];
     $classes = getChessClasses();
     for ($c = 0; $c < CHESS_NUM_CLASSES; $c++) {
         $label = $classes[$c] === '.' ? 'empty' : $classes[$c];
-        $outputCells[] = Cell::Create("out_{$c}_{$label}", $prevSize, 0.0, new Softmax(), true);
+        $cell = Cell::Create("out_{$c}_{$label}", CHESS_INPUT_SIZE, 2, new Softmax(), 32);
+        $outputCells[] = $cell;
     }
-    $layers[] = new Layer("output_layer", $outputCells);
-
-    $network = new Network("chess_fen_classifier", $layers);
-    $network->initializeWeights(new XavierInitializer());
-
-    return $network;
+    return new Network("chess_fen_byte", [new Layer("output_layer", $outputCells)]);
 }
 
 /**
@@ -115,14 +96,14 @@ function buildEndgameDiagramUrl(
     bool $solid = false,
     bool $double = false
 ): string {
-    $fenBoard = explode(' ', trim($fen))[0];
+    $fenBoard = boardGridToFen(fenToBoardGrid($fen));
     $solidStr = $solid ? 'true' : 'false';
     $doubleStr = $double ? 'true' : 'false';
     return "https://endgame.md/builder/diagram/?fen={$fenBoard}&size={$size}&style={$style}&color={$color}&solid={$solidStr}&double={$doubleStr}";
 }
 
 /**
- * Loads a GD image resource from a local file path or HTTP/HTTPS URL.
+ * Loads a local or HTTPS diagram.
  *
  * @param string $source File path or URL
  * @return \GdImage
@@ -133,37 +114,34 @@ function loadChessDiagramImage(string $source): \GdImage
         throw new RuntimeException("The PHP 'gd' extension is required to process chess diagram images.");
     }
 
-    if (preg_match('/^https?:\/\//i', $source)) {
+    if (str_contains($source, '://') && !preg_match('~^https://~i', $source)) {
+        throw new InvalidArgumentException('Use a local file or HTTPS.');
+    }
+    if (preg_match('~^https://~i', $source)) {
         $ctx = stream_context_create([
             'http' => [
                 'timeout' => 15,
+                'follow_location' => 0,
                 'user_agent' => 'NiNa-ChessFEN-Detector/1.0',
             ],
             'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
+                'verify_peer' => true,
+                'verify_peer_name' => true,
             ],
         ]);
-        $raw = @file_get_contents($source, false, $ctx);
-        if ($raw === false || strlen($raw) === 0) {
-            throw new RuntimeException("Failed to download diagram from URL: {$source}");
-        }
-        $img = @imagecreatefromstring($raw);
-        if ($img === false) {
-            throw new RuntimeException("Failed to decode image data from URL: {$source}");
-        }
-        return $img;
-    }
-
-    if (!file_exists($source)) {
+    } elseif (!is_file($source)) {
         throw new RuntimeException("Diagram file not found: {$source}");
     }
 
-    $raw = file_get_contents($source);
-    if ($raw === false) {
+    $raw = @file_get_contents($source, false, $ctx ?? null, 0, 1048577);
+    if (!$raw || strlen($raw) > 1048576) {
         throw new RuntimeException("Failed to read diagram file: {$source}");
     }
 
+    $info = @getimagesizefromstring($raw);
+    if (!$info || $info[2] !== IMAGETYPE_PNG || $info[0] !== $info[1] || $info[0] < 240 || $info[0] > 264) {
+        throw new RuntimeException('Expected a square 240–264 px PNG with 30 px tiles.');
+    }
     $img = @imagecreatefromstring($raw);
     if ($img === false) {
         throw new RuntimeException("Unsupported or corrupted image file: {$source}");
@@ -186,7 +164,7 @@ function detectBoardGeometry(\GdImage $img, int $expectedSquareSize = 30): array
     $height = imagesy($img);
 
     $boardPixels = 8 * $expectedSquareSize;
-    if ($width >= $boardPixels && ($width - $boardPixels) <= 24) {
+    if ($expectedSquareSize === 30 && $width === $height && $width >= $boardPixels && ($width - $boardPixels) <= 24) {
         $offsetX = intdiv($width - $boardPixels, 2);
         $offsetY = intdiv($height - $boardPixels, 2);
         return [
@@ -196,14 +174,7 @@ function detectBoardGeometry(\GdImage $img, int $expectedSquareSize = 30): array
         ];
     }
 
-    // Fallback: estimate square size from image width
-    $estimatedSquare = intdiv($width, 8);
-    $boardPixels = 8 * $estimatedSquare;
-    return [
-        'offset_x' => intdiv($width - $boardPixels, 2),
-        'offset_y' => intdiv($height - $boardPixels, 2),
-        'square_size' => $estimatedSquare,
-    ];
+    throw new InvalidArgumentException('Expected a square board with 30 px tiles.');
 }
 
 /**
@@ -225,12 +196,9 @@ function extractSquarePixels(\GdImage $img, int $row, int $col, array $geom): ar
     for ($y = 0; $y < $size; $y++) {
         $line = [];
         for ($x = 0; $x < $size; $x++) {
-            $rgb = imagecolorat($img, $startX + $x, $startY + $y);
-            $r = ($rgb >> 16) & 0xFF;
-            $g = ($rgb >> 8) & 0xFF;
-            $b = $rgb & 0xFF;
-            // Perceived luminance in [0..255]
-            $line[] = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+            $p = imagecolorsforindex($img, imagecolorat($img, $startX + $x, $startY + $y));
+            $lum = 0.299 * $p['red'] + 0.587 * $p['green'] + 0.114 * $p['blue'];
+            $line[] = $lum + (255 - $lum) * $p['alpha'] / 127;
         }
         $patch[] = $line;
     }
@@ -239,25 +207,12 @@ function extractSquarePixels(\GdImage $img, int $row, int $col, array $geom): ar
 }
 
 /**
- * Extracts a 67-dimensional normalized feature vector in [0.0, 1.0] from a square pixel patch.
- *
- * Uses scanline contour filling on the piece-ink mask (lum < 75):
- *   1. Thresholding at lum < 75 isolates pure piece ink (0 pixels on both empty light squares
- *      and empty diagonally-hatched dark squares, where background lum >= 86).
- *   2. Filling between the leftmost and rightmost ink pixels on each row reconstructs the solid
- *      2D silhouette S(x, y) for both hollow White pieces and solid Black pieces.
- *
- * Feature Layout (67 features):
- *   - f[0..35]  (36): 6x6 spatial grid of the reconstructed 2D piece silhouette S(x, y)
- *   - f[36..47] (12): 12 horizontal row-width profiles of S(x, y) (2px bands across 24x24 inner box)
- *   - f[48..59] (12): 12 vertical column-height profiles of S(x, y) (2px bands across 24x24 inner box)
- *   - f[60..66]  (7): Piece color fill ratio, silhouette area, inner white detail ratio,
- *                     crown segment complexity, bbox height, bbox width, asymmetry
+ * Encode 49 ink densities, 11 profiles and 7 shape descriptors as binary channels.
  *
  * @param array<int, array<int, float>> $patch 2D pixel luminance array [0..255]
  * @param int $row Board row (0..7)
  * @param int $col Board col (0..7)
- * @return array<float> 67 floats in [0.0, 1.0]
+ * @return list<int>
  */
 function extractSquareFeatures(array $patch, int $row, int $col): array
 {
@@ -278,9 +233,8 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
     }
 
     if ($totalInk < 15) {
-        // Empty square: all spatial features 0.0, empty indicator = 1.0
-        $empty = array_fill(0, CHESS_INPUT_SIZE, 0.0);
-        $empty[60] = 1.0; // Empty flag
+        $empty = array_fill(0, CHESS_INPUT_SIZE, 0);
+        $empty[60] = 1;
         return $empty;
     }
 
@@ -324,7 +278,7 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
         $features[] = $polarity * ($val / $maxCell);
     }
 
-    // 2. 6 Horizontal band profiles (f[49..54]) & 6 Vertical band profiles (f[55..60]) = 12 features
+    // Compute six bands per axis; retain five vertical bands.
     $numBands = 6;
     $bandSpan = $innerSize / $numBands;
     $hBands = [];
@@ -421,7 +375,11 @@ function extractSquareFeatures(array $patch, int $row, int $col): array
     $features[] = $bboxW;                                   // f[65]: Normalized piece width
     $features[] = $asym;                                    // f[66]: Left-right asymmetry (Knights)
 
-    return $features;
+    // Avoid multiplying signed byte gradients by large input magnitudes.
+    return array_merge(
+        array_map(static fn($v) => (int) ($v >= 0.25), $features),
+        array_map(static fn($v) => (int) ($v <= -0.25), $features)
+    );
 }
 
 /**
@@ -440,6 +398,9 @@ function fenToBoardGrid(string $fen): array
 
     $grid = [];
     foreach ($ranks as $r => $rankStr) {
+        if (!preg_match('/^[1-8prnbqkPRNBQK]{1,8}$/D', $rankStr) || preg_match('/\d\d/', $rankStr)) {
+            throw new InvalidArgumentException("Invalid FEN rank {$r}");
+        }
         $row = [];
         for ($i = 0; $i < strlen($rankStr); $i++) {
             $ch = $rankStr[$i];
@@ -510,6 +471,15 @@ function boardGridToFen(array $grid): string
  */
 function detectPositionFromDiagram(Network $network, \GdImage $img, int $squareSize = 30): array
 {
+    if ($network->GetNrLayers() !== 1 || $network->GetLayer(0)->GetSize() !== CHESS_NUM_CLASSES
+        || $network->GetLayer(0)->GetCell(0)->GetSize() !== CHESS_INPUT_SIZE) {
+        throw new InvalidArgumentException('Expected the byte chess classifier. Run train_chess_fen.php --save.');
+    }
+    foreach ($network->GetLayer(0)->cellsInOrder() as $cell) {
+        if (!$cell->GetActivationFunction() instanceof Softmax) {
+            throw new InvalidArgumentException('Expected Softmax outputs.');
+        }
+    }
     $geom = detectBoardGeometry($img, $squareSize);
     $classes = getChessClasses();
 
@@ -524,9 +494,6 @@ function detectPositionFromDiagram(Network $network, \GdImage $img, int $squareS
         for ($c = 0; $c < 8; $c++) {
             $patch = extractSquarePixels($img, $r, $c, $geom);
             $features = extractSquareFeatures($patch, $r, $c);
-            if ($network->GetLayer(0)->GetCell(0)->GetSize() === CHESS_INPUT_SIZE + 1) {
-                $features[] = 1.0; // Legacy models used a constant final input.
-            }
             $outputs = $network->Calculate($features);
 
             $bestClass = 0;
@@ -538,6 +505,7 @@ function detectPositionFromDiagram(Network $network, \GdImage $img, int $squareS
                 }
             }
 
+            $bestScore /= \mc\MAX_WEIGHT;
             $rowSyms[] = $classes[$bestClass];
             $rowConfs[] = $bestScore;
             $sumConf += $bestScore;

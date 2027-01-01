@@ -30,11 +30,20 @@ function fit(array $data, int $bytes, string $position): array
 
 function fitCentroids(array $labels, TextEncoder $encoder, iterable $samples): array
 {
+    $encoded = static function () use ($samples, $encoder): iterable {
+        foreach ($samples as [$index, $text]) {
+            yield [$index, $encoder->encode($text)];
+        }
+    };
+    return centroidsFromVectors($labels, $encoder->toArray()['dimension'], $encoded());
+}
+
+function centroidsFromVectors(array $labels, int $dimension, iterable $samples): array
+{
     $counts = $skipped = array_fill(0, count($labels), 0);
-    $sums = array_fill(0, count($labels), array_fill(0, $encoder->toArray()['dimension'], 0.0));
-    foreach ($samples as [$index, $text]) {
+    $sums = array_fill(0, count($labels), array_fill(0, $dimension, 0));
+    foreach ($samples as [$index, $input]) {
         ++$counts[$index];
-        $input = $encoder->encode($text);
         if (!$input->nnz()) {
             ++$skipped[$index];
             continue;
@@ -49,7 +58,7 @@ function fitCentroids(array $labels, TextEncoder $encoder, iterable $samples): a
         if (!$norm) {
             throw new RuntimeException("No usable training features for $label");
         }
-        $weights = array_map(static fn($x) => $x / $norm, $sums[$j]);
+        $weights = array_map(static fn($x) => (int) round(15 * $x / $norm), $sums[$j]);
         $cells[] = new Cell("label:$label", $weights, new Softmax());
         unset($sums[$j]);
     }
@@ -93,7 +102,19 @@ function loadModel(string $dir): array
 {
     $dir = localPath($dir);
     $meta = json_decode(readFileBytes("$dir/manifest.json", 131072), true, 12, JSON_THROW_ON_ERROR);
-    foreach (FORMAT as $field => $expected) {
+    $sgd = ($meta['method'] ?? null) === 'sgd';
+    $hidden = $sgd ? ($meta['hidden'] ?? null) : 0;
+    if ($sgd && (!in_array($hidden, [0, 32], true)
+        || !in_array($meta['input_mode'] ?? null, ['dense', 'sparse'], true)
+        || !in_array($meta['seed'] ?? null, [97, 98, 99], true)
+        || !in_array($meta['batch'] ?? null, [1, 16, 64], true)
+        || ($meta['learning_rate'] ?? null) !== 0.05 || ($meta['epochs'] ?? null) !== 10
+        || ($meta['loss'] ?? null) !== 'cross_entropy'
+        || !in_array($meta['best_epoch'] ?? null, range(1, 10), true))) {
+        throw new RuntimeException('Invalid SGD configuration');
+    }
+    $format = $sgd ? ['method' => 'sgd', 'version' => 2, 'seed' => $meta['seed']] + FORMAT : FORMAT;
+    foreach ($format as $field => $expected) {
         if (($meta[$field] ?? null) !== $expected) {
             throw new RuntimeException("Invalid model field: $field");
         }
@@ -128,17 +149,27 @@ function loadModel(string $dir): array
     if (!hash_equals($meta['sha256'], bin2hex($digest))) {
         throw new RuntimeException('Model SHA-256 mismatch');
     }
-    if ($net->GetNrLayers() !== 1 || $net->GetLayer(0)->GetSize() !== count($labels)) {
+    $last = $hidden ? 1 : 0;
+    if ($net->GetNrLayers() !== $last + 1 || $net->GetLayer($last)->GetSize() !== count($labels)
+        || ($hidden && $net->GetLayer(0)->GetSize() !== $hidden)) {
         throw new RuntimeException('Incompatible network shape');
     }
-    foreach ($labels as $i => $label) {
+    for ($i = 0; $i < $hidden; ++$i) {
         $cell = $net->GetLayer(0)->GetCell($i);
+        if ($cell->GetName() !== "hidden:$i" || $cell->GetSize() !== DIMENSION
+            || !array_is_list($cell->GetDna())
+            || !$cell->GetActivationFunction() instanceof \mc\nina\activation\ReLU) {
+            throw new RuntimeException("Invalid hidden cell $i");
+        }
+    }
+    foreach ($labels as $i => $label) {
+        $cell = $net->GetLayer($last)->GetCell($i);
         $total = $meta['train_counts'][$i];
         $skip = $meta['skipped_empty'][$i];
         if (!validLabel($label) || ($i && strcmp($labels[$i - 1], $label) >= 0)
             || !is_int($total) || !is_int($skip) || $skip < 0 || $total <= $skip
-            || $cell->GetName() !== "label:$label" || $cell->GetSize() !== DIMENSION
-            || !array_is_list($cell->GetDna()) || $cell->getBias() !== null
+            || $cell->GetName() !== "label:$label" || $cell->GetSize() !== ($hidden ?: DIMENSION)
+            || !array_is_list($cell->GetDna())
             || !$cell->GetActivationFunction() instanceof Softmax) {
             throw new RuntimeException("Invalid class or weights at index $i");
         }
@@ -146,8 +177,17 @@ function loadModel(string $dir): array
     return [$net, $encoder, $meta, $size];
 }
 
+// Scale both normalized vectors to length ~15 so the dot product fits a byte before rounding.
+function modelInput(SparseVector $input): SparseVector
+{
+    return new SparseVector($input->dimension(), array_map(
+        static fn(int $v) => \mc\rounded_div($v, 17), $input->entries()
+    ));
+}
+
 function classify(Network $net, array $labels, SparseVector $input, int $top): array
 {
+    $input = modelInput($input);
     if (!$input->nnz()) {
         return ['label' => 'unknown', 'candidates' => []];
     }

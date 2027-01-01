@@ -1,23 +1,9 @@
-# 🛡️ NiNa Neural Web Application Firewall (WAF)
+# Request classification with NiNa
 
-NiNa 1.3.0: обучение с `seed=97`, CrossEntropy и обучаемым смещением каждого нейрона. Выход Softmax нормирован по классам. Сохранённые модели предыдущей версии доступны для прогнозирования.
-
-
-A multi-class HTTP request & payload threat classifier built with the **NiNa Neural Network Library** using the **`23 → 32 → 16 → 5` baseline architecture** (`1,328` trainable weights).
-
----
-
-## 🏗️ Network Architecture (`23 → 32 → 16 → 5`)
-
-| Layer | Neurons | Inputs / Neuron | Weights | Activation | Role |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Input** | `23` | — | — | — | Normalized `[0, 1]` statistical, structural & lexical signals |
-| **Hidden 1** | `32` | `23` | `736` | `Tanh` | Non-linear feature conjunction detectors |
-| **Hidden 2** | `16` | `32` | `512` | `Tanh` | High-level attack representation compression |
-| **Output** | `5` | `16` | `80` | `Softmax` | Threat class probabilities (`BENIGN`, `SQLI`, `XSS`, `LFI`, `RCE`) |
-| **Total** | **`53`** | — | **`1,328`** | — | 53 biases, 1,381 trainable parameters |
-
----
+This offline demonstration converts 23 extracted features to 92 binary inputs
+using `wafBits()`. Five Softmax cells with trainable biases share a total of
+255 score units. The example corpus is small and synthetic. Do not rely on
+the model for production filtering.
 
 ## 🔍 23 Extracted Features (`extractWafFeatures`)
 
@@ -34,11 +20,11 @@ A multi-class HTTP request & payload threat classifier built with the **NiNa Neu
 
 ## 🚀 Usage
 
-### 1. Train & Benchmark the WAF Model
+### 1. Train the model
 ```bash
 php examples/WAF/train_waf.php
 ```
-Trains the network with `Adam`, L2 weight decay (`1e-4`), gradient norm clipping (`5.0`), and `PlateauSchedule`, then prints per-class Precision/Recall/F1 metrics, a $5 \times 5$ confusion matrix, and inference throughput.
+Trains a byte perceptron from scratch, reports correct counts on the training and test splits and saves `waf_model.nina`.
 
 ### 2. Run the Live WAF Showcase
 ```bash

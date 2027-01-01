@@ -50,10 +50,10 @@ function checkImages(): void
         }
         $parts = iterator_to_array(blocks($w, $h, $pixels, 8));
         check(assemble($w, $h, 8, $parts) === $pixels, 'Raster mismatch');
-        check(quantize(end($parts)[63]) === ord($pixels[-1]), 'Padding');
+        check(end($parts)[63] === ord($pixels[-1]), 'Padding');
         if ($w === 13) {
-            check(count($parts) === 6 && quantize($parts[1][0]) === 8 &&
-                quantize($parts[2][0]) === 104, 'Block order');
+            check(count($parts) === 6 && $parts[1][0] === 8 &&
+                $parts[2][0] === 104, 'Block order');
         }
         $codec = Codec::load('base.json');
         $file = $codec->encode($w, $h, $pixels);
@@ -118,14 +118,14 @@ function checkNetworks(): void
         check(strlen($file) === $size && strlen($codec->decode($file)[2]) === 1024, "Container: $profile");
         file_put_contents('narrow.nimg', $codec->encode(1, 17, str_repeat("\x7f", 17)));
         check(strlen($codec->decodeFile('narrow.nimg')[2]) === 17, "Narrow decode: $profile");
-        $block = array_map(fn($i) => $i / 255, range(0, $codec->b ** 2 - 1));
+        $block = range(0, $codec->b ** 2 - 1);
         $code = $codec->encodeBlock($block);
         $split = $codec->decodeBlock($code);
         foreach ($net->Calculate($block) as $i => $v) {
             check(abs($split[$i] - $v) <= 1e-12, "Split or JSON: $profile");
         }
         foreach ($code as $v) {
-            check(abs($v - quantize($v) / 255) <= 1 / 510 + 1e-15, 'Code error');
+            check(is_int($v) && $v >= 0 && $v <= 255, 'Code error');
         }
     }
     // B and K alone cannot distinguish models with different hidden layers.
@@ -271,9 +271,9 @@ function checkSnapshots(): void
         $meta = json_decode(file_get_contents("$model.history.json"), true, 8, JSON_THROW_ON_ERROR);
         check($meta['best_epoch'] === 2 && $meta['best_validation_mse'] == 1 &&
             $meta['model_sha256'] === hash_file('sha256', $model) &&
-            Codec::load($model)->network->GetLayer(0)->GetCell(0)->GetDna() === array_fill(0, 64, 2.0),
+            Codec::load($model)->network->GetLayer(0)->GetCell(0)->GetDna() === array_fill(0, 64, 2),
             "Best epoch: $ext");
-        $dna = [1 => 2.0, 0 => 1.0] + $cell->GetDna();
+        $dna = [1 => 2, 0 => 1] + $cell->GetDna();
         $cell->setDna($dna);
         $path = "keyed.$ext";
         if ($ext === 'json') {
@@ -328,10 +328,10 @@ function checkCli(bool $full): void
     checkExpanded($seen, $full);
     $input = 'data set/test/demo.pgm';
     $plain = buildNetwork('tiny', 97);
-    $biased = buildNetwork('tiny', 97, true);
+    $biased = buildNetwork('tiny', 97);
     foreach ($biased->layersInOrder() as $i => $layer) {
         foreach ($layer->cellsInOrder() as $j => $cell) {
-            check($cell->getBias() === 0.0 && $plain->GetLayer($i)->GetCell($j)->GetDna() === $cell->GetDna(),
+            check($cell->getBias() === 0 && $plain->GetLayer($i)->GetCell($j)->GetDna() === $cell->GetDna(),
                 'Bias changed initialization');
         }
     }
@@ -339,12 +339,12 @@ function checkCli(bool $full): void
     check($plain->Calculate($zero) === $biased->Calculate($zero), 'Initial prediction');
     foreach ([97, 43, 44] as $seed) {
         $a = buildNetwork('wide-24', $seed);
-        $b = buildNetwork('wide-24', $seed, true);
+        $b = buildNetwork('wide-24', $seed);
         $count = 0;
         foreach ($b->layersInOrder() as $i => $layer) {
             foreach ($layer->cellsInOrder() as $j => $cell) {
                 $ref = $a->GetLayer($i)->GetCell($j);
-                check($cell->getBias() === 0.0 && $ref->getBias() === null && $cell->GetDna() === $ref->GetDna(),
+                check($cell->getBias() === 0 && $ref->getBias() === 0 && $cell->GetDna() === $ref->GetDna(),
                     "wide-24 initialization seed=$seed");
                 ++$count;
             }
@@ -352,15 +352,12 @@ function checkCli(bool $full): void
         $probe = array_map(static fn($i) => $i / 63, range(0, 63));
         check($count === 216 && $a->Calculate($probe) === $b->Calculate($probe), 'wide-24 initial prediction');
     }
-    foreach (['off', 'on'] as $mode) {
+    foreach (['first', 'repeat'] as $mode) {
         $args = ['--data=data set', "--model=$mode.nina", '--epochs=2'];
-        if ($mode === 'on') {
-            $args[] = '--bias';
-        }
         invoke('train', $args);
         $history = json_decode(file_get_contents("$mode.history.json"), true, 16, JSON_THROW_ON_ERROR);
         $codec = Codec::load("$mode.nina");
-        check($history['parameters']['bias'] === ($mode === 'on') &&
+        check(!isset($history['parameters']['bias']) &&
             $history['model_sha256'] === bin2hex($codec->digest), 'History bias');
         invoke('evaluate', ["--model=$mode.nina", '--data=data set/validation', "--out=$mode-val.json"]);
         $val = json_decode(file_get_contents("$mode-val.json"), true, 32, JSON_THROW_ON_ERROR);
@@ -373,7 +370,7 @@ function checkCli(bool $full): void
         check(strlen($file) === 176 && substr($file, 48) === substr($other, 48)
             && $codec->decode($file) === $second->decode($other), 'Bias round trip');
     }
-    check(filesize('on.nina') - filesize('off.nina') === 136 * 8, 'Bias size');
+    check(file_get_contents('first.nina') === file_get_contents('repeat.nina'), 'Deterministic training');
     invoke('train', ['--data=data set', '--model=fail.json', '--bias', '--bias'], 2);
     invoke('train', ['--data=data set', '--model=fail.json', '--bias=1'], 2);
     check(!file_exists('fail.json'), 'Invalid flag created output');

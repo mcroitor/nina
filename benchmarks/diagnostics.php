@@ -47,7 +47,7 @@ final class ProbeTrainer extends BackpropagationTrainer
 
 final class ProbeAdam extends Adam
 {
-    protected function applyRegularization(float $gradient, float $weight): float
+    protected function applyRegularization(int $gradient, int $weight): int
     {
         ++Counters::$calls['regularization'];
         return parent::applyRegularization($gradient, $weight);
@@ -56,10 +56,10 @@ final class ProbeAdam extends Adam
 
 function diagnose(): array
 {
-    $layer = new Layer('out', [new ProbeCell('a', [0.25, 0.25]), new ProbeCell('b', [0.25, 0.25])]);
+    $layer = new Layer('out', [new ProbeCell('a', [2, 2]), new ProbeCell('b', [2, 2])]);
     $trainer = new ProbeTrainer(new Network('bench', [$layer]), new MeanSquaredError(), 0.001, new ProbeAdam());
     $zero = array_fill_keys(array_keys(Counters::$calls), 0);
-    $standard = new Layer('standard', [new Cell('a', [0.25, 0.25]), new Cell('b', [0.25, 0.25])]);
+    $standard = new Layer('standard', [new Cell('a', [2, 2]), new Cell('b', [2, 2])]);
     Counters::$calls = $zero;
     $standard->Calculate([1, 2]);
     $result['layer'] = Counters::$calls;
@@ -69,9 +69,10 @@ function diagnose(): array
     // Exercise each probe directly even after production stops calling it.
     Counters::$calls = $zero;
     \mc\nina\is_numeric(1);
+    \mc\nina\is_finite(1);
     \mc\nina\array_chunk([1], 1);
     \mc\nina\array_map(null, [1]);
-    \mc\nina\array_fill(0, 2, 0.0);
+    \mc\nina\array_fill(0, 2, 0);
     $layer->GetCell(0)->clearCache();
     $trainer->computeGradients([1, 2], [0, 0]);
     $trainer->setL1Regularization(0.001);
@@ -83,15 +84,16 @@ function diagnose(): array
 function cow(int $n, string $path, bool $held, string $optimizer): int
 {
     $opt = new $optimizer();
-    $cell = new ProbeCell('out', array_fill(0, $n, $path === 'trainer' ? 1 / $n : 0.25));
-    $values = array_fill(0, $n, 0.125);
+    // The dot product wraps to zero for these widths; keep ReLU's derivative active.
+    $cell = new ProbeCell('out', array_fill(0, $n, 64), bias: 2);
+    $values = array_fill(0, $n, 1);
     if ($path === 'trainer') {
         $hidden = [];
         for ($i = 0; $i < $n; ++$i) {
-            $hidden[] = new Cell("h$i", [0.25]);
+            $hidden[] = new Cell("h$i", [1]);
         }
         $net = new Network('bench', [new Layer('h', $hidden), new Layer('o', [$cell])]);
-        $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.00001, $opt);
+        $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 1, $opt);
     }
     // Warm up stateful optimizers before the measured update.
     for ($step = $path === 'direct' ? 1 : 0; $step <= 1; ++$step) {
@@ -102,12 +104,12 @@ function cow(int $n, string $path, bool $held, string $optimizer): int
         }
         match ($path) {
             'direct' => $cell->applyDeltas($values),
-            'update' => $opt->update($cell, $values, 0.00001),
-            'trainer' => $trainer->backwardPass($trainer->forwardPass([1.0]), [0.0]),
+            'update' => $opt->update($cell, $values, 1),
+            'trainer' => $trainer->backwardPass($trainer->forwardPass([1]), [10 + 14 * $step]),
         };
         if ($cell->GetValue(0) === $old || ($held && $snapshot !== array_fill(0, $n, $old))
-            || ($path === 'direct' && $cell->GetDna() !== array_fill(0, $n, 0.375))) {
-            throw new \RuntimeException('COW control failed');
+            || ($path === 'direct' && $cell->GetDna() !== array_fill(0, $n, 65))) {
+            throw new \RuntimeException("COW control failed: $optimizer $path step=$step old=$old new={$cell->GetValue(0)}");
         }
         unset($snapshot);
     }

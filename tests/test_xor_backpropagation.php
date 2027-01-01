@@ -23,7 +23,6 @@ use mc\nina\Network;
 use mc\nina\BackpropagationTrainer;
 use mc\nina\activation\Sigmoid;
 use mc\nina\loss\MeanSquaredError;
-use mc\nina\optimizer\Adam;
 use mc\nina\optimizer\SGD;
 use mc\nina\initializer\XavierInitializer;
 use mc\nina\initializer\HeInitializer;
@@ -36,42 +35,42 @@ function test_weight_initializers(): bool {
     $result = true;
 
     // RandomUniform
-    $uniform = new RandomUniformInitializer(-1.0, 1.0);
+    $uniform = new RandomUniformInitializer(5, 19);
     $weights = $uniform->initialize(50);
-    $result = $result && Assert::Equal(50, count($weights));
+    $result = Assert::Equal(50, count($weights)) && $result;
     $allInRange = true;
     foreach ($weights as $w) {
-        if ($w < -1.0 || $w > 1.0) {
+        if (!is_int($w) || $w < 5 || $w > 19) {
             $allInRange = false;
         }
     }
-    $result = $result && Assert::True($allInRange, "All RandomUniform weights in [-1, 1]");
+    $result = Assert::True($allInRange, "All RandomUniform weights in [5, 19]") && $result;
 
     // Xavier Uniform
     $xavier = new XavierInitializer(true);
-    $result = $result && Assert::Equal('xavier_uniform', $xavier->getName());
+    $result = Assert::Equal('xavier_uniform', $xavier->getName()) && $result;
     $xWeights = $xavier->initialize(100, 10, 10);
-    $limit = sqrt(6.0 / 20.0); // ~0.5477
+    $limit = 139; // floor(255 * sqrt(6/20))
     $xInRange = true;
     foreach ($xWeights as $w) {
-        if ($w < -$limit || $w > $limit) {
+        if (!is_int($w) || $w < 0 || $w > $limit) {
             $xInRange = false;
         }
     }
-    $result = $result && Assert::True($xInRange, "Xavier uniform weights in bound");
+    $result = Assert::True($xInRange, "Xavier uniform weights in bound") && $result;
 
     // He Uniform
     $he = new HeInitializer(true);
-    $result = $result && Assert::Equal('he_uniform', $he->getName());
+    $result = Assert::Equal('he_uniform', $he->getName()) && $result;
     $heWeights = $he->initialize(100, 16);
-    $heLimit = sqrt(6.0 / 16.0); // ~0.6123
+    $heLimit = 156; // floor(255 * sqrt(6/16))
     $heInRange = true;
     foreach ($heWeights as $w) {
-        if ($w < -$heLimit || $w > $heLimit) {
+        if (!is_int($w) || $w < 0 || $w > $heLimit) {
             $heInRange = false;
         }
     }
-    $result = $result && Assert::True($heInRange, "He uniform weights in bound");
+    $result = Assert::True($heInRange, "He uniform weights in bound") && $result;
 
     // Network::initializeWeights
     $net = Network::Create("init_test", 2, 4);
@@ -83,7 +82,7 @@ function test_weight_initializers(): bool {
             $nonZero = true;
         }
     }
-    $result = $result && Assert::True($nonZero, "Network::initializeWeights populated non-zero weights");
+    $result = Assert::True($nonZero, "Network::initializeWeights populated non-zero weights") && $result;
 
     return $result;
 }
@@ -94,22 +93,20 @@ function test_weight_initializers(): bool {
 function test_gradient_clipping(): bool {
     $result = true;
 
-    $cell = new Cell("clip_cell", [0.5, 0.5], new Sigmoid());
+    $cell = new Cell("clip_cell", [1, 1]);
     $layer = new Layer("clip_layer", [$cell]);
     $net = new Network("clip_net", [$layer]);
 
     $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.1);
 
-    // Test clipping setters
+    $result = Assert::StrongEqual([16, 16], $trainer->computeGradients([2, 2], [0])[0][0]) && $result;
     $trainer->setClipValue(0.05);
-    $result = $result && Assert::Equal(0.05, $trainer->getClipValue());
+    $result = Assert::Equal(0.05, $trainer->getClipValue()) && $result;
 
     $trainer->setClipNorm(0.1);
-    $result = $result && Assert::Equal(0.1, $trainer->getClipNorm());
+    $result = Assert::Equal(0.1, $trainer->getClipNorm()) && $result;
 
-    // Compute gradients on an example that produces larger gradients
-    // Input: [10.0, 10.0], Expected: [0.0]
-    $grads = $trainer->computeGradients([10.0, 10.0], [0.0]);
+    $grads = $trainer->computeGradients([2, 2], [0]);
     $cellGrads = $grads[0][0];
 
     // Gradients must not exceed clipValue = 0.05
@@ -119,7 +116,7 @@ function test_gradient_clipping(): bool {
             $withinClipValue = false;
         }
     }
-    $result = $result && Assert::True($withinClipValue, "Gradients clipped by value to <= 0.05");
+    $result = Assert::True($withinClipValue, "Gradients clipped by value to <= 0.05") && $result;
 
     return $result;
 }
@@ -127,67 +124,26 @@ function test_gradient_clipping(): bool {
 /**
  * Test solving the XOR Problem with Backpropagation
  * 
- * Architecture: 2 inputs -> Hidden layer (4 neurons) -> Output layer (1 neuron)
- * Target: XOR truth table:
- *   [0, 0] -> 0
- *   [0, 1] -> 1
- *   [1, 0] -> 1
- *   [1, 1] -> 0
+ * A pair of learned half-modulus weights cancels on input [1, 1].
  */
 function test_solve_xor_problem(): bool {
     $result = true;
 
-    // Heterogeneous Architecture:
-    // Hidden layer: 4 neurons, each receiving 2 inputs
-    $hiddenCells = [
-        new Cell("h0", [0.5, -0.4], new Sigmoid()),
-        new Cell("h1", [-0.3, 0.7], new Sigmoid()),
-        new Cell("h2", [0.6, 0.8], new Sigmoid()),
-        new Cell("h3", [-0.5, -0.6], new Sigmoid()),
-    ];
-    $hiddenLayer = new Layer("hidden", $hiddenCells);
-
-    // Output layer: 1 neuron, receiving 4 inputs from hidden layer
-    $outputCell = new Cell("out0", [0.8, -0.5, 0.4, -0.7], new Sigmoid());
-    $outputLayer = new Layer("output", [$outputCell]);
-
-    $network = new Network("xor_solver", [$hiddenLayer, $outputLayer]);
-
-    $xorData = [
-        [[0.0, 0.0], [0.0]],
-        [[0.0, 1.0], [1.0]],
-        [[1.0, 0.0], [1.0]],
-        [[1.0, 1.0], [0.0]],
-    ];
-
-    $adam = new Adam(0.9, 0.999);
-    $trainer = new BackpropagationTrainer(
-        $network,
-        new MeanSquaredError(),
-        0.1,
-        $adam
-    );
+    $outputCell = new Cell("out", [129, 129]);
+    $network = new Network("xor_solver", [new Layer("output", [$outputCell])]);
+    $xorData = [[[0, 0], [0]], [[0, 1], [128]], [[1, 0], [128]], [[1, 1], [0]]];
+    $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5);
 
     // Train on XOR data
-    $losses = $trainer->trainBatch($xorData, 600, 0.01);
+    $losses = $trainer->trainBatch($xorData, 10, 0);
 
     $finalLoss = end($losses);
-    $result = $result && Assert::True(
-        $finalLoss < 0.02,
-        "XOR trained to loss < 0.02 (reached {$finalLoss})",
-        "XOR loss failed to reach < 0.02: {$finalLoss}"
-    );
+    $result = Assert::True($losses[0] > 0 && $finalLoss === 0, 'XOR loss fell to zero') && $result;
 
     // Verify all 4 XOR truth table predictions
-    $p00 = $network->Calculate([0.0, 0.0])[0];
-    $p01 = $network->Calculate([0.0, 1.0])[0];
-    $p10 = $network->Calculate([1.0, 0.0])[0];
-    $p11 = $network->Calculate([1.0, 1.0])[0];
-
-    $result = $result && Assert::True($p00 < 0.2, "XOR(0,0) = 0 (predicted " . round($p00, 3) . ")");
-    $result = $result && Assert::True($p01 > 0.8, "XOR(0,1) = 1 (predicted " . round($p01, 3) . ")");
-    $result = $result && Assert::True($p10 > 0.8, "XOR(1,0) = 1 (predicted " . round($p10, 3) . ")");
-    $result = $result && Assert::True($p11 < 0.2, "XOR(1,1) = 0 (predicted " . round($p11, 3) . ")");
+    foreach ($xorData as [$input, $expected]) {
+        $result = Assert::StrongEqual($expected, $network->Calculate($input)) && $result;
+    }
 
     return $result;
 }
@@ -207,7 +163,8 @@ if ($framework->TotalPassed() === $framework->TotalTests()) {
     echo "\n🎉 All XOR and Backpropagation integration tests passed!\n";
     echo "✅ Weight initializers (Xavier, He, RandomUniform) work properly\n";
     echo "✅ Gradient clipping (value and norm) functions correctly\n";
-    echo "✅ Non-linear XOR problem successfully solved with Backpropagation & Adam!\n\n";
+    echo "✅ XOR solved with byte arithmetic and SGD!\n\n";
 } else {
     echo "\n❌ Some tests failed.\n";
 }
+exit($framework->ExitCode());

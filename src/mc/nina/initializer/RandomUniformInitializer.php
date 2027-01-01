@@ -15,17 +15,16 @@ use mc\nina\exception\ValidationException;
  */
 class RandomUniformInitializer implements Initializer
 {
-    private float $min;
-    private float $max;
+    private int $min;
+    private int $max;
 
     /**
-     * @param float $min Lower bound (default -0.5)
-     * @param float $max Upper bound (default 0.5)
+     * Inclusive byte bounds.
      */
-    public function __construct(float $min = -0.5, float $max = 0.5)
+    public function __construct(int $min = 0, int $max = \mc\MAX_WEIGHT)
     {
-        if ($min >= $max) {
-            throw ValidationException::invalidValue('min', $min, "float less than max ({$max})");
+        if ($min < 0 || $min >= $max || $max > \mc\MAX_WEIGHT) {
+            throw ValidationException::invalidValue('range', "$min..$max", '0 <= min < max <= 255');
         }
         $this->min = $min;
         $this->max = $max;
@@ -43,9 +42,8 @@ class RandomUniformInitializer implements Initializer
         }
 
         $weights = [];
-        $range = $this->max - $this->min;
         for ($i = 0; $i < $size; $i++) {
-            $weights[] = $this->min + (mt_rand() / mt_getrandmax()) * $range;
+            $weights[] = mt_rand($this->min, $this->max);
         }
         return $weights;
     }

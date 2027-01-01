@@ -26,14 +26,15 @@ $WINNING_LINES = [
 ];
 
 // Load neural network model
-$modelFile = __DIR__ . '/xoxo_model.json';
+require_once __DIR__ . '/board.php';
+$modelFile = __DIR__ . '/xoxo_model.nina';
 if (!file_exists($modelFile)) {
     fwrite(STDERR, "Error: Network model file not found: {$modelFile}\n");
     fwrite(STDERR, "Please run 'php examples/simple/train_xoxo.php' to train the model first.\n");
     exit(1);
 }
 
-$network = Network::Load(file_get_contents($modelFile));
+$network = (new \mc\nina\serialization\BinaryModelSerializer())->load($modelFile);
 
 // Parse CLI arguments
 if ($argc > 1) {
@@ -136,19 +137,7 @@ function getAiMove(array $board, Network $network, string $aiMark, string $human
     }
 
     // 3. Neural Network Preference:
-    // Convert board to normalized numeric input: 0.0 for empty, 0.5 for X, 1.0 for O
-    $numeric = [];
-    for ($i = 0; $i < 9; $i++) {
-        if ($board[$i] === 'X') {
-            $numeric[] = 0.5;
-        } elseif ($board[$i] === 'O') {
-            $numeric[] = 1.0;
-        } else {
-            $numeric[] = 0.0;
-        }
-    }
-
-    $scores = $network->Calculate($numeric);
+    $scores = $network->Calculate(boardBits($board));
 
     // Pick available cell with highest neural network activation
     $bestPos = -1;
@@ -310,6 +299,10 @@ function evaluateBoardCli(string $inputString, Network $network): void
         }
     }
 
+    if ($xCount < $oCount || $xCount > $oCount + 1) {
+        fwrite(STDERR, "Invalid number of X and O marks.\n");
+        exit(2);
+    }
     // Determine whose turn it is: X goes first, so if xCount == oCount, it's X's turn, else O
     $turn = ($xCount <= $oCount) ? 'X' : 'O';
     $opponent = ($turn === 'X') ? 'O' : 'X';

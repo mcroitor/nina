@@ -9,9 +9,9 @@
     },
     "output": {
       "type": "classification",
-      "threshold": 0.5,
-      "target_positive": 0.8,
-      "target_negative": 0.2
+      "threshold": 127,
+      "target_positive": 204,
+      "target_negative": 51
     }
   },
   "dataset": {

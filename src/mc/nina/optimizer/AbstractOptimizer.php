@@ -58,22 +58,21 @@ abstract class AbstractOptimizer implements Optimizer
     /**
      * Applies L1 and L2 regularization to a gradient.
      * 
-     * @param float $gradient Raw gradient
-     * @param float $weight Current weight value
+     * @param int $gradient Signed gradient
+     * @param int $weight Current unsigned weight
      * 
-     * @return float Regularized gradient
+     * @return int Regularized signed gradient
      */
-    protected function applyRegularization(float $gradient, float $weight): float
+    protected function applyRegularization(int $gradient, int $weight): int
     {
         $reg = $gradient;
         if ($this->weightDecay > 0.0) {
             $reg += $this->weightDecay * $weight;
         }
-        if ($this->l1 > 0.0) {
-            $sign = ($weight > 0.0) ? 1.0 : (($weight < 0.0) ? -1.0 : 0.0);
-            $reg += $this->l1 * $sign;
+        if ($weight > 0) {
+            $reg += $this->l1;
         }
-        return $reg;
+        return \mc\signed_byte(\mc\byte($reg));
     }
 
     /**

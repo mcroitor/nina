@@ -4,7 +4,6 @@ namespace mc\nina\optimizer;
 
 use mc\nina\Cell;
 use mc\nina\exception\ValidationException;
-use mc\nina\exception\ComputationException;
 
 /**
  * Adam (Adaptive Moment Estimation) optimizer.
@@ -96,19 +95,10 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         return $this->epsilon;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
-        $this->validateLearningRate($learningRate);
-
-        $size = $cell->GetSize();
-
-        if (count($gradients) !== $size) {
-            throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
-        }
-
         $cellKey = $cell;
-        $width = $size;
-        $size += (int)($db !== null);
+        $size = count($gradients);
 
         // Initialize state for new cell
         if (!isset($this->t[$cellKey])) {
@@ -125,7 +115,6 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         $epsilon = $this->epsilon;
         $biasCorrection1 = 1.0 - pow($beta1, $t);
         $biasCorrection2 = 1.0 - pow($beta2, $t);
-        $dna = ($this->weightDecay > 0.0 || $this->l1 > 0.0) ? $cell->GetDna() : null;
 
         // Keep the hash slots, but give the loop sole ownership of both rows.
         // PHP would retain a reference wrapper per row even after unset($m, $v).
@@ -135,20 +124,7 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         $this->v[$cellKey] = [];
         try {
             $deltas = [];
-            for ($i = 0; $i < $size; $i++) {
-                $gradient = $i === $width ? $db : $gradients[$i];
-                if (!is_numeric($gradient)) {
-                    throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
-                }
-                $g = (float)$gradient;
-                if (!is_finite($g)) {
-                    throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-                }
-
-                if ($dna !== null && $i < $width) {
-                    $g = $this->applyRegularization($g, $dna[$i]);
-                }
-
+            foreach ($gradients as $i => $g) {
                 $m[$i] = $beta1 * $m[$i] + $oneMinusBeta1 * $g;
                 $v[$i] = $beta2 * $v[$i] + $oneMinusBeta2 * ($g * $g);
                 $mHat = $m[$i] / $biasCorrection1;
@@ -162,7 +138,6 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
             $this->v[$cellKey] = $v;
         }
 
-        unset($dna); // Release the read snapshot before writing to the cell.
         $this->commitDeltas($cell, $deltas);
     }
 

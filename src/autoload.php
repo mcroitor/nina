@@ -12,7 +12,7 @@
  * 
  * @package NiNa
  * @author Mihail Croitor
- * @version 1.4.1
+ * @version 1.5.0
  * @since 1.0.0
  */
 
@@ -97,6 +97,7 @@ $coreFiles = [
 
     // Weight initializers
     '/mc/nina/initializer/Initializer.php',
+    '/mc/nina/initializer/FanInitializer.php',
     '/mc/nina/initializer/RandomUniformInitializer.php',
     '/mc/nina/initializer/XavierInitializer.php',
     '/mc/nina/initializer/HeInitializer.php',
@@ -194,7 +195,7 @@ if (!class_exists('RandomUniformInitializer', false)) {
 }
 
 // Version and info constants
-define('NINA_VERSION', '1.4.1');
+define('NINA_VERSION', '1.5.0');
 define('NINA_AUTHOR', 'Mihail Croitor');
 
 // Optional: Display loading message for debugging

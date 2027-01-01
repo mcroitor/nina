@@ -7,11 +7,10 @@ use mc\nina\{Cell, Layer, Network};
 use mc\nina\activation\{ReLU, Sigmoid, Tanh, Softmax};
 use mc\nina\exception\SerializationException;
 
-/** Streaming NINA 1.0/1.1, little-endian FP64. Limits apply to the whole model. */
+/** Read and write byte parameters (NINA 2.0). */
 final class BinaryModelSerializer
 {
-    private const HEADER = "NINA\x01\x00\x00\x00";
-    private const BIAS_HEADER = "NINA\x01\x01\x00\x00";
+    private const BYTE_HEADER = "NINA\x02\x00\x00\x00";
     private const ACTIVATIONS = [1 => ReLU::class, Sigmoid::class, Tanh::class, Softmax::class];
     private const CHUNK = 1024;
 
@@ -66,18 +65,7 @@ final class BinaryModelSerializer
             $s->require(get_class($network) === Network::class, 'unsupported network');
             $n = $network->GetNrLayers();
             $s->require($n > 0 && $n <= $this->maxLayers, 'layer count');
-            $header = self::HEADER;
-            foreach ($network->layersInOrder() as $i => $layer) {
-                $s->require(get_class($layer) === Layer::class, "unsupported layer $i");
-                foreach ($layer->cellsInOrder() as $j => $cell) {
-                    $s->require(get_class($cell) === Cell::class, "unsupported layer $i cell $j");
-                    if ($cell->getBias() !== null) {
-                        $header = self::BIAS_HEADER;
-                        break 2;
-                    }
-                }
-            }
-            $s->write($header . pack('V', $n));
+            $s->write(self::BYTE_HEADER . pack('V', $n));
             $this->putString($s, $network->GetName());
             $cells = $this->maxCells;
             $weights = $this->maxWeights;
@@ -101,30 +89,27 @@ final class BinaryModelSerializer
                     $weights -= $d;
                     $keyed = !self::isList($dna);
                     $bias = $cell->getBias();
-                    $flags = (int)$keyed | ($bias !== null ? 2 : 0);
+                    $flags = (int)$keyed | 2;
                     $s->write(pack('CCV', $id, $flags, $d));
                     $chunk = [];
                     foreach ($dna as $key => $weight) {
-                        $s->require(is_float($weight) && is_finite($weight), 'invalid weight');
+                        $s->require(is_int($weight) && $weight >= 0 && $weight <= \mc\MAX_WEIGHT, 'invalid weight');
                         if ($keyed) {
                             $s->write(chr((int)is_string($key)));
                             $this->putString($s, (string)$key, false);
-                            $s->write(pack('e', $weight));
+                            $s->write(chr($weight));
                         } else {
                             $chunk[] = $weight;
                             if (count($chunk) === self::CHUNK) {
-                                $s->write(pack('e*', ...$chunk));
+                                $s->write(pack('C*', ...$chunk));
                                 $chunk = [];
                             }
                         }
                     }
                     if ($chunk) {
-                        $s->write(pack('e*', ...$chunk));
+                        $s->write(pack('C*', ...$chunk));
                     }
-                    if ($bias !== null) {
-                        $s->require(is_finite($bias), 'non-finite bias');
-                        $s->write(pack('e', $bias));
-                    }
+                    $s->write(chr($bias));
                 }
             }
             $s->finishWrite();
@@ -151,25 +136,20 @@ final class BinaryModelSerializer
             $size = fstat($stream)['size'] ?? -1;
             $s = new BinaryStream($stream, $size, $digest);
             $s->require($size >= 16 && $size <= $this->maxBytes, 'file size');
-            $header = $s->read(8);
-            $s->require($header === self::HEADER || $header === self::BIAS_HEADER, 'signature, version or flags');
+            $s->require($s->read(8) === self::BYTE_HEADER, 'expected NINA 2.0 with zero flags');
             $n = $s->u32();
-            $s->require($n > 0 && $n <= $this->maxLayers && $n <= intdiv($s->remaining(), 28), 'layer count');
+            $s->require($n > 0 && $n <= $this->maxLayers && $n <= intdiv($s->remaining(), 21), 'layer count');
             $name = $this->getString($s);
             $layers = [];
-            $firstWidth = null;
-            $uniform = true;
-            $mismatch = null;
             $cellsLeft = $this->maxCells;
             $weightsLeft = $this->maxWeights;
             for ($i = 0; $i < $n; ++$i) {
                 $s->context = "layer $i";
                 $layerName = $this->getString($s);
                 $count = $s->u32();
-                $s->require($count > 0 && $count <= $cellsLeft && $count <= intdiv($s->remaining(), 19), 'cell count');
+                $s->require($count > 0 && $count <= $cellsLeft && $count <= intdiv($s->remaining(), 12), 'cell count');
                 $cellsLeft -= $count;
-                $firstWidth ??= $count;
-                $uniform = $uniform && $count === $firstWidth;
+                $expectedWidth = $i === 0 ? null : $layers[$i - 1]->GetSize();
                 $cells = [];
                 for ($j = 0; $j < $count; ++$j) {
                     $s->context = "layer $i cell $j";
@@ -178,28 +158,22 @@ final class BinaryModelSerializer
                     $s->require(isset(self::ACTIVATIONS[$id]), 'activation');
                     $class = self::ACTIVATIONS[$id];
                     $flags = ord($s->read(1));
-                    $s->require($flags <= ($header === self::HEADER ? 1 : 3), 'DNA layout');
+                    $s->require($flags === 2 || $flags === 3, 'expected byte DNA with bias');
                     $layout = $flags & 1;
-                    $hasBias = (bool)($flags & 2);
                     $d = $s->u32();
-                    $remaining = $s->remaining() - ($hasBias ? 8 : 0);
-                    $s->require($d > 0 && $d <= $weightsLeft && $d <= intdiv($remaining, $layout ? 13 : 8), 'weight count');
+                    $remaining = $s->remaining() - 1;
+                    $s->require($d > 0 && $d <= $weightsLeft && $d <= intdiv($remaining, 1 + 5 * $layout), 'weight count');
                     $weightsLeft -= $d;
-                    if ($i > 0 && $d !== $layers[$i - 1]->GetSize()) {
-                        $mismatch ??= "NINA offset {$s->offset}, {$s->context}: incompatible input width";
-                    }
+                    $expectedWidth ??= $d;
+                    $s->require($d === $expectedWidth, 'incompatible input width');
                     $dna = $this->readDna($s, $layout, $d);
-                    $bias = $hasBias ? unpack('e', $s->read(8))[1] : null;
-                    $s->require($bias === null || is_finite($bias), 'non-finite bias');
+                    $bias = ord($s->read(1));
                     $cells[] = new Cell($cellName, $dna, new $class(), $bias);
                     unset($dna);
                 }
                 $layers[] = new Layer($layerName, $cells);
             }
             $hash = $s->finishRead();
-            if (!$uniform && $mismatch !== null) {
-                throw new SerializationException($mismatch);
-            }
             return [new Network($name, $layers), $hash, $size];
         } finally {
             fclose($stream);
@@ -212,8 +186,7 @@ final class BinaryModelSerializer
         if (!$layout) {
             while ($count > 0) {
                 $n = min($count, self::CHUNK);
-                foreach (unpack('e*', $s->read(8 * $n)) as $weight) {
-                    $s->require(is_finite($weight), 'non-finite weight');
+                foreach (unpack('C*', $s->read($n)) as $weight) {
                     $dna[] = $weight;
                 }
                 $count -= $n;
@@ -227,9 +200,7 @@ final class BinaryModelSerializer
             $key = $type ? $raw : (int)$raw;
             $s->require((string)$key === $raw && array_key_first([$key => true]) === $key, 'invalid key');
             $s->require(!isset($dna[$key]), 'duplicate key');
-            $weight = unpack('e', $s->read(8))[1];
-            $s->require(is_finite($weight), 'non-finite weight');
-            $dna[$key] = $weight;
+            $dna[$key] = ord($s->read(1));
         }
         $s->require(!self::isList($dna), 'non-canonical list');
         return $dna;

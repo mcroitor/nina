@@ -2,6 +2,9 @@
 
 namespace mc\nina\loss;
 
+require_once __DIR__ . '/../../lib.php';
+require_once __DIR__ . '/ByteLoss.php';
+
 /**
  * Interface for loss functions used in neural network training
  * 
@@ -22,14 +25,14 @@ interface LossFunction
      * Computes the loss value that quantifies how far the predictions
      * are from the true target values. Lower values indicate better performance.
      * 
-     * @param array<float> $predicted Array of predicted values from the neural network
-     * @param array<float> $target Array of target (true) values
+     * @param array<int> $predicted Array of predicted bytes
+     * @param array<int> $target Target bytes
      * 
-     * @return float The calculated loss value (always >= 0)
+     * @return int Loss in [0, MAX_WEIGHT]
      * 
      * @throws \InvalidArgumentException When arrays have different sizes or invalid values
      */
-    public function calculate(array $predicted, array $target): float;
+    public function calculate(array $predicted, array $target): int;
 
     /**
      * Calculate the derivative of the loss function with respect to predictions
@@ -38,10 +41,10 @@ interface LossFunction
      * for backpropagation. The derivative indicates how much the loss would change
      * if each predicted value was increased by a small amount.
      * 
-     * @param array<float> $predicted Array of predicted values from the neural network
-     * @param array<float> $target Array of target (true) values
+     * @param array<int> $predicted Array of predicted bytes
+     * @param array<int> $target Target bytes
      * 
-     * @return array<float> Array of partial derivatives ∂Loss/∂predicted[i]
+     * @return array<int> Partial derivatives modulo 256
      * 
      * @throws \InvalidArgumentException When arrays have different sizes or invalid values
      */

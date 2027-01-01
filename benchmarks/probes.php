@@ -24,7 +24,7 @@ function array_chunk(array $array, int $length, bool $preserve_keys = false): ar
 
 function array_fill(int $start_index, int $count, mixed $value): array
 {
-    if ($start_index === 0 && $value === 0.0) {
+    if ($start_index === 0 && $value === 0) {
         ++Counters::$calls['zero_vectors'];
     }
     return \array_fill($start_index, $count, $value);

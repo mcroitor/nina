@@ -273,13 +273,13 @@ function createDigitNetwork(int $hiddenSize = 24): Network
 {
     $hiddenCells = [];
     for ($i = 0; $i < $hiddenSize; $i++) {
-        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0.0, new Tanh(), true);
+        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0, new Tanh());
     }
     $hiddenLayer = new Layer("hidden_layer", $hiddenCells);
 
     $outputCells = [];
     for ($d = 0; $d < DIGIT_CLASSES; $d++) {
-        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0.0, new Softmax(), true);
+        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0, new Softmax());
     }
     $outputLayer = new Layer("output_layer", $outputCells);
 
@@ -347,7 +347,7 @@ function predictDigit(Network $network, array $input): array
 
     $rankings = [];
     foreach ($scores as $digit => $score) {
-        $rankings[$digit] = (float)$score;
+        $rankings[$digit] = $score / \mc\MAX_WEIGHT;
     }
     arsort($rankings);
 

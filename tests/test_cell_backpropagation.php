@@ -47,41 +47,41 @@ use \mc\nina\activation\Tanh;
 function test_cell_forward_pass_caching(): bool {
     $result = true;
 
-    $cell = new Cell("test_cell", [0.5, -0.3, 0.8], new Sigmoid());
-    $input = [1.0, 0.5, -0.2];
+    $cell = new Cell("test_cell", [126, 253, 8], new Sigmoid());
+    $input = [1, 2, 1];
     
     // Calculate expected values
-    $expectedWeightedSum = 1.0 * 0.5 + 0.5 * (-0.3) + (-0.2) * 0.8; // = 0.19
-    $expectedActivation = 1.0 / (1.0 + exp(-$expectedWeightedSum)); // Sigmoid activation
+    $expectedWeightedSum = 128;
+    $expectedActivation = 128;
     
     // Perform forward pass
     $output = $cell->ForwardPass($input);
     
     // Test that output matches expected activation
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($output - $expectedActivation) < 1e-10,
         "ForwardPass output matches expected activation: {$output} ≈ {$expectedActivation}",
         "ForwardPass output mismatch: got {$output}, expected {$expectedActivation}"
-    );
+    ) && $result;
     
     // Test that cached values are correct
     $cachedWeightedSum = $cell->getLastWeightedSum();
     $cachedActivation = $cell->getLastActivation();
     $cachedInputs = $cell->getLastInputs();
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($cachedWeightedSum - $expectedWeightedSum) < 1e-10,
         "Cached weighted sum is correct: {$cachedWeightedSum} ≈ {$expectedWeightedSum}",
         "Cached weighted sum error: got {$cachedWeightedSum}, expected {$expectedWeightedSum}"
-    );
+    ) && $result;
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($cachedActivation - $expectedActivation) < 1e-10,
         "Cached activation is correct: {$cachedActivation} ≈ {$expectedActivation}",
         "Cached activation error: got {$cachedActivation}, expected {$expectedActivation}"
-    );
+    ) && $result;
     
-    $result = $result && Assert::Equal($input, $cachedInputs);
+    $result = Assert::Equal($input, $cachedInputs) && $result;
     
     return $result;
 }
@@ -93,7 +93,7 @@ function test_cell_activation_derivative(): bool {
     $result = true;
 
     // Test with Sigmoid activation
-    $sigmoid_cell = new Cell("sigmoid_cell", [0.5], new Sigmoid());
+    $sigmoid_cell = new Cell("sigmoid_cell", [64], new Sigmoid());
     $input = [2.0];
     
     // Perform forward pass first
@@ -102,28 +102,24 @@ function test_cell_activation_derivative(): bool {
     // Get derivative
     $derivative = $sigmoid_cell->getActivationDerivative();
     
-    // Expected derivative for sigmoid at weighted sum = 1.0: sigmoid(1) * (1 - sigmoid(1))
-    $weightedSum = 2.0 * 0.5; // = 1.0
-    $sigmoid_value = 1.0 / (1.0 + exp(-$weightedSum));
-    $expected_derivative = $sigmoid_value * (1.0 - $sigmoid_value);
+    $expected_derivative = 4; // round(255 / (4 * 16))
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($derivative - $expected_derivative) < 1e-10,
         "Sigmoid derivative is correct: {$derivative} ≈ {$expected_derivative}",
         "Sigmoid derivative error: got {$derivative}, expected {$expected_derivative}"
-    );
+    ) && $result;
     
     // Test with ReLU activation
-    $relu_cell = new Cell("relu_cell", [0.5], new ReLU());
-    $relu_cell->ForwardPass([2.0]); // weighted sum = 1.0 > 0, so derivative = 1.0
+    $relu_cell = new Cell("relu_cell", [64], new ReLU());
+    $relu_cell->ForwardPass([2]);
     
     $relu_derivative = $relu_cell->getActivationDerivative();
-    $result = $result && Assert::Equal(1.0, $relu_derivative);
+    $result = Assert::Equal(1.0, $relu_derivative) && $result;
     
-    // Test ReLU with negative weighted sum
-    $relu_cell->ForwardPass([-4.0]); // weighted sum = -2.0 < 0, so derivative = 0.0
+    $relu_cell->ForwardPass([-4]); // -256 wraps to zero.
     $relu_derivative_negative = $relu_cell->getActivationDerivative();
-    $result = $result && Assert::Equal(0.0, $relu_derivative_negative);
+    $result = Assert::Equal(0.0, $relu_derivative_negative) && $result;
     
     return $result;
 }
@@ -134,18 +130,14 @@ function test_cell_activation_derivative(): bool {
 function test_cell_weight_updates(): bool {
     $result = true;
 
-    $initial_weights = [0.5, -0.3, 0.8];
+    $initial_weights = [0, 255, 8];
     $cell = new Cell("update_cell", $initial_weights);
     
-    $gradients = [0.1, -0.05, 0.15];
-    $learning_rate = 0.01;
+    $gradients = [4, 252, 6];
+    $learning_rate = 0.25;
     
     // Expected new weights: w_new = w_old - lr * gradient
-    $expected_weights = [
-        0.5 - 0.01 * 0.1,    // = 0.499
-        -0.3 - 0.01 * (-0.05), // = -0.2995
-        0.8 - 0.01 * 0.15     // = 0.7985
-    ];
+    $expected_weights = [0, 255, 6];
     
     // Apply weight updates
     $cell->updateWeights($gradients, $learning_rate);
@@ -154,11 +146,11 @@ function test_cell_weight_updates(): bool {
     $updated_weights = $cell->GetDna();
     
     for ($i = 0; $i < count($expected_weights); $i++) {
-        $result = $result && Assert::True(
+        $result = Assert::True(
             abs($updated_weights[$i] - $expected_weights[$i]) < 1e-10,
             "Weight[{$i}] updated correctly: {$updated_weights[$i]} ≈ {$expected_weights[$i]}",
             "Weight[{$i}] update error: got {$updated_weights[$i]}, expected {$expected_weights[$i]}"
-        );
+        ) && $result;
     }
     
     return $result;
@@ -170,39 +162,39 @@ function test_cell_weight_updates(): bool {
 function test_cell_cache_management(): bool {
     $result = true;
 
-    $cell = new Cell("cache_cell", [0.5, -0.3], new Sigmoid());
+    $cell = new Cell("cache_cell", [1, 0], new Sigmoid());
     
     // Initially, cache should be empty - accessing cached values should throw exceptions
     try {
         $cell->getLastWeightedSum();
         $result = false; // Should not reach here
     } catch (NetworkException $e) {
-        $result = $result && Assert::True(true, "Correctly throws exception when no forward pass performed");
+        $result = Assert::True(true, "Correctly throws exception when no forward pass performed") && $result;
     }
     
     try {
         $cell->getLastActivation();
         $result = false; // Should not reach here
     } catch (NetworkException $e) {
-        $result = $result && Assert::True(true, "Correctly throws exception when accessing cached activation");
+        $result = Assert::True(true, "Correctly throws exception when accessing cached activation") && $result;
     }
     
     try {
         $cell->getLastInputs();
         $result = false; // Should not reach here
     } catch (NetworkException $e) {
-        $result = $result && Assert::True(true, "Correctly throws exception when accessing cached inputs");
+        $result = Assert::True(true, "Correctly throws exception when accessing cached inputs") && $result;
     }
     
     try {
         $cell->getActivationDerivative();
         $result = false; // Should not reach here
     } catch (NetworkException $e) {
-        $result = $result && Assert::True(true, "Correctly throws exception when accessing derivative without forward pass");
+        $result = Assert::True(true, "Correctly throws exception when accessing derivative without forward pass") && $result;
     }
     
     // Perform forward pass to populate cache
-    $input = [1.0, 0.5];
+    $input = [1, 2];
     $cell->ForwardPass($input);
     
     // Now cache should be populated
@@ -211,10 +203,10 @@ function test_cell_cache_management(): bool {
     $inputs = $cell->getLastInputs();
     $derivative = $cell->getActivationDerivative();
     
-    $result = $result && Assert::True(is_numeric($weightedSum), "Cached weighted sum is numeric");
-    $result = $result && Assert::True(is_numeric($activation), "Cached activation is numeric");
-    $result = $result && Assert::Equal($input, $inputs);
-    $result = $result && Assert::True(is_numeric($derivative), "Activation derivative is numeric");
+    $result = Assert::True(is_numeric($weightedSum), "Cached weighted sum is numeric") && $result;
+    $result = Assert::True(is_numeric($activation), "Cached activation is numeric") && $result;
+    $result = Assert::Equal($input, $inputs) && $result;
+    $result = Assert::True(is_numeric($derivative), "Activation derivative is numeric") && $result;
     
     // Clear cache
     $cell->clearCache();
@@ -224,7 +216,7 @@ function test_cell_cache_management(): bool {
         $cell->getLastWeightedSum();
         $result = false; // Should not reach here
     } catch (NetworkException $e) {
-        $result = $result && Assert::True(true, "Cache cleared - weighted sum access throws exception");
+        $result = Assert::True(true, "Cache cleared - weighted sum access throws exception") && $result;
     }
     
     return $result;
@@ -236,21 +228,21 @@ function test_cell_cache_management(): bool {
 function test_cell_update_weights_validation(): bool {
     $result = true;
 
-    $cell = new Cell("validation_cell", [0.5, -0.3, 0.8]);
+    $cell = new Cell("validation_cell", [1, 0, 1]);
     
     // Test invalid learning rate
     try {
         $cell->updateWeights([0.1, 0.2, 0.3], 0.0); // learning rate = 0
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects zero learning rate");
+        $result = Assert::True(true, "Correctly rejects zero learning rate") && $result;
     }
     
     try {
         $cell->updateWeights([0.1, 0.2, 0.3], -0.01); // negative learning rate
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects negative learning rate");
+        $result = Assert::True(true, "Correctly rejects negative learning rate") && $result;
     }
     
     // Test mismatched gradient array size
@@ -258,7 +250,7 @@ function test_cell_update_weights_validation(): bool {
         $cell->updateWeights([0.1, 0.2], 0.01); // 2 gradients for 3 weights
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects mismatched gradient array size");
+        $result = Assert::True(true, "Correctly rejects mismatched gradient array size") && $result;
     }
     
     // Test non-numeric gradients
@@ -266,7 +258,7 @@ function test_cell_update_weights_validation(): bool {
         $cell->updateWeights([0.1, "invalid", 0.3], 0.01);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects non-numeric gradients");
+        $result = Assert::True(true, "Correctly rejects non-numeric gradients") && $result;
     }
     
     // Test infinite gradients
@@ -274,7 +266,7 @@ function test_cell_update_weights_validation(): bool {
         $cell->updateWeights([0.1, INF, 0.3], 0.01);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects infinite gradients");
+        $result = Assert::True(true, "Correctly rejects infinite gradients") && $result;
     }
     
     return $result;
@@ -286,28 +278,28 @@ function test_cell_update_weights_validation(): bool {
 function test_forward_pass_vs_calculate_consistency(): bool {
     $result = true;
 
-    $cell = new Cell("consistency_cell", [0.2, 0.7, -0.4], new Tanh());
+    $cell = new Cell("consistency_cell", [0, 1, 0], new Tanh());
     $input = [1.0, -0.5, 0.8];
     
     // Both methods should produce the same output
     $forward_output = $cell->ForwardPass($input);
     $calculate_output = $cell->Calculate($input);
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($forward_output - $calculate_output) < 1e-10,
         "ForwardPass and Calculate produce same output: {$forward_output} ≈ {$calculate_output}",
         "ForwardPass/Calculate inconsistency: ForwardPass={$forward_output}, Calculate={$calculate_output}"
-    );
+    ) && $result;
     
     // Also test that CalculateRaw matches cached weighted sum
     $raw_output = $cell->CalculateRaw($input);
     $cached_weighted_sum = $cell->getLastWeightedSum();
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($raw_output - $cached_weighted_sum) < 1e-10,
         "CalculateRaw matches cached weighted sum: {$raw_output} ≈ {$cached_weighted_sum}",
         "CalculateRaw/cached inconsistency: raw={$raw_output}, cached={$cached_weighted_sum}"
-    );
+    ) && $result;
     
     return $result;
 }
@@ -319,14 +311,14 @@ function test_cell_backpropagation_simulation(): bool {
     $result = true;
 
     // Create a simple cell for testing complete backprop flow
-    $cell = new Cell("backprop_cell", [0.5, -0.2], new Sigmoid());
-    $input = [1.0, 0.5];
+    $cell = new Cell("backprop_cell", [120, 4], new Sigmoid());
+    $input = [1, 2];
     
     // Step 1: Forward pass
     $output = $cell->ForwardPass($input);
     
     // Step 2: Simulate backward pass - calculate "error" gradient
-    $target = 0.8;
+    $target = 130;
     $error_gradient = 2 * ($output - $target); // Simple MSE derivative
     
     // Step 3: Calculate local gradients (chain rule)
@@ -341,7 +333,7 @@ function test_cell_backpropagation_simulation(): bool {
     }
     
     // Step 5: Update weights
-    $learning_rate = 0.01;
+    $learning_rate = 0.125;
     $old_weights = $cell->GetDna();
     $cell->updateWeights($weight_gradients, $learning_rate);
     $new_weights = $cell->GetDna();
@@ -351,20 +343,20 @@ function test_cell_backpropagation_simulation(): bool {
         $expected_change = -$learning_rate * $weight_gradients[$i];
         $actual_change = $new_weights[$i] - $old_weights[$i];
         
-        $result = $result && Assert::True(
+        $result = Assert::True(
             abs($actual_change - $expected_change) < 1e-10,
             "Weight[{$i}] changed correctly: {$actual_change} ≈ {$expected_change}",
             "Weight[{$i}] change error: got {$actual_change}, expected {$expected_change}"
-        );
+        ) && $result;
     }
     
     // Test that a second forward pass shows different output (weights changed)
     $new_output = $cell->ForwardPass($input);
-    $result = $result && Assert::True(
+    $result = Assert::True(
         $new_output != $output,
         "Output changed after weight update: {$new_output} != {$output}",
         "Output should change after weight update"
-    );
+    ) && $result;
     
     return $result;
 }
@@ -408,3 +400,4 @@ if ($framework->TotalFailed() == 0 && Assert::Failed() == 0) {
 } else {
     echo "\n❌ Some Cell backpropagation tests failed. Please check the implementation.\n";
 }
+exit($framework->ExitCode());

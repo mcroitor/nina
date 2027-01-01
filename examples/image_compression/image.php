@@ -65,7 +65,7 @@ function blocks(int $w, int $h, string $pixels, int $b): \Generator
             for ($j = 0; $j < $b; ++$j) {
                 $row = min($h - 1, $y + $j) * $w;
                 for ($i = 0; $i < $b; ++$i) {
-                    $block[] = ord($pixels[$row + min($w - 1, $x + $i)]) / 255.0;
+                    $block[] = ord($pixels[$row + min($w - 1, $x + $i)]);
                 }
             }
             yield $block;
@@ -89,7 +89,7 @@ function assemble(int $w, int $h, int $b, iterable $blocks): string
         foreach ($block as $i => $v) {
             $px = $x + $i % $b;
             $py = $y + intdiv($i, $b);
-            $byte = chr(quantize($v));
+            $byte = chr($v);
             if ($px < $w && $py < $h) {
                 $pixels[$py * $w + $px] = $byte;
             }

@@ -32,8 +32,8 @@ function inputTrainer(Layer $layer): BackpropagationTrainer
     return new BackpropagationTrainer(new Network('test', [$layer]), new MeanSquaredError(), 0.001);
 }
 
-$first = new Cell('a', [0.5, 0.25]);
-$last = new Cell('b', [-0.5, 0.75], new Sigmoid());
+$first = new Cell('a', [3, 255]);
+$last = new Cell('b', [-5, 75], new Sigmoid());
 $layer = new Layer('mixed', [$first, $last]);
 $trainer = inputTrainer($layer);
 foreach ([[1, 2], [0.25, 0.5], ['1.25', '-2e-1']] as $input) {
@@ -42,18 +42,18 @@ foreach ([[1, 2], [0.25, 0.5], ['1.25', '-2e-1']] as $input) {
     checkInput($layer->Calculate($input) === $expected, 'Layer output');
     checkInput($trainer->forwardPass($input) === $expected, 'Trainer output');
     foreach ([$first, $last] as $cell) {
-        checkInput($cell->getLastInputs() === $raw, 'Input types in cache');
+        checkInput($cell->getLastInputs() === array_map('mc\\byte', $raw), 'Input bytes in cache');
         checkInput($cell->getLastWeightedSum() === $cell->CalculateRaw($input), 'Cached sum');
         checkInput($cell->getLastActivation() === $cell->Calculate($input), 'Cached activation');
     }
     checkInput($input === $raw, 'Caller input changed');
 }
 $trainer->forwardPass(['2']);
-checkInput($first->getLastInputs() === ['2', 0.0], 'Padding');
+checkInput($first->getLastInputs() === [2, 0], 'Padding');
 $trainer->forwardPass([1, '2', 'ignored']);
-checkInput($last->getLastInputs() === [1, '2'], 'Truncation before validation');
+checkInput($last->getLastInputs() === [1, 2], 'Truncation before validation');
 $layer->Calculate([0, 0]);
-checkInput($last->getLastInputs() === [1, '2'], 'Prediction modified training cache');
+checkInput($last->getLastInputs() === [1, 2], 'Prediction modified training cache');
 
 foreach ([[], [1], ['bad', 0], [NAN, 0], [INF, 0]] as $i => $bad) {
     foreach (['Calculate', 'CalculateRaw', 'ForwardPass'] as $method) {
@@ -64,30 +64,32 @@ foreach ([[], [1], ['bad', 0], [NAN, 0], [INF, 0]] as $i => $bad) {
         expectInputError($i === 0 ? ValidationException::class : NetworkException::class, fn() => $trainer->forwardPass($bad));
     }
 }
-foreach ([new Cell('mismatch', [1]), new Cell('overflow', [PHP_FLOAT_MAX, 1])] as $invalid) {
+checkInput((new Cell('overflow', [255, 1]))->Calculate([2, 0]) === 254, 'Wrapped overflow');
+foreach ([new Cell('mismatch', [1]), new Cell('keyed', ['x' => 1, 'y' => 2])] as $invalid) {
     $mixed = new Layer('bad', [$first, $invalid]);
     expectInputError(LayerException::class, fn() => $mixed->Calculate([2, 0]));
     expectInputError(NetworkException::class, fn() => inputTrainer($mixed)->forwardPass([2, 0]));
 }
 
 $custom = new class('custom', [1, 1]) extends Cell {
-    public function Calculate(array $values): float { return 42.0; }
-    public function ForwardPass(array $values): float { return 43.0; }
+    public function Calculate(array $values): int { return 42; }
+    public function ForwardPass(array $values): int { return 43; }
 };
 $mixed = new Layer('custom', [$first, $custom]);
-checkInput($mixed->Calculate([1, 2]) === [1.0, 42.0], 'Calculate override');
-checkInput(inputTrainer($mixed)->forwardPass([1, 2]) === [1.0, 43.0], 'ForwardPass override');
+checkInput($mixed->Calculate([1, 2]) === [1, 42], 'Calculate override');
+checkInput(inputTrainer($mixed)->forwardPass([1, 2]) === [1, 43], 'ForwardPass override');
 
 // Reuse one cell to keep the 1024 × 1024 operation count affordable on CI.
 $width = 1024;
-$wide = new Layer('wide', array_fill(0, $width, Cell::Create('unit', $width, 0.25)));
+$wide = new Layer('wide', array_fill(0, $width, Cell::Create('unit', $width, 1)));
 $wideTrainer = inputTrainer($wide);
-$vector = array_fill(0, $width, '0.5');
+$vector = array_fill(0, $width, '1');
+$vector[0] = 129;
 foreach ([$wide->Calculate(...), $wideTrainer->forwardPass(...)] as $run) {
     Counters::$calls['numeric'] = Counters::$calls['finite'] = 0;
-    checkInput($run($vector) === array_fill(0, $width, 128.0), 'Wide output');
+    checkInput($run($vector) === array_fill(0, $width, 128), 'Wide output');
     $numeric = Counters::$calls['numeric'];
     $finite = Counters::$calls['finite'];
-    checkInput($numeric === $width && $finite === 2 * $width, "numeric=$numeric finite=$finite");
+    checkInput($numeric === $width && $finite === 0, "numeric=$numeric finite=$finite");
 }
-echo "Layer and trainer: 1024 numeric checks, 1024 input and 1024 sum finiteness checks each\n";
+echo "Layer and trainer: one validation per input coordinate\n";

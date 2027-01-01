@@ -41,9 +41,9 @@ function referenceBlocks(Codec $codec, array $image, bool $mean): \Generator
         if ($mean) {
             $sum = 0;
             foreach ($block as $v) {
-                $sum += quantize($v);
+                $sum += $v;
             }
-            yield array_fill(0, count($block), $sum / count($block) / 255);
+            yield array_fill(0, count($block), \mc\rounded_div($sum, count($block)));
         } else {
             yield $codec->decodeBlock($codec->encodeBlock($block));
         }

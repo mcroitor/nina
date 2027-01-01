@@ -326,3 +326,4 @@ $framework->Run();
 $framework->PrintInfo();
 
 echo "Exception tests completed!" . PHP_EOL;
+exit($framework->ExitCode());

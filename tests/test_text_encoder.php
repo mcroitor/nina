@@ -26,16 +26,16 @@ function rejectText(callable $call): void
 
 // TX-A: fixed vectors independent of the implementation.
 foreach ([
-    ['abcde', 3, 16, [2 => 1.0, 9 => 1.0, 15 => 1.0]],
-    ['ababa', 3, 16, [14 => 3.0]],
-    ['aaaa', 3, 4096, [813 => 2.0]],
+    ['abcde', 3, 16, [2 => 1, 9 => 1, 15 => 1]],
+    ['ababa', 3, 16, [14 => 3]],
+    ['aaaa', 3, 4096, [813 => 2]],
     ['ab', 3, 4096, []],
     ['', 1, 16, []],
 ] as [$text, $n, $d, $expected]) {
     $raw = (new HashingEncoder($d, $n, 'none'))->encode($text);
     checkText($raw->dimension() === $d && $raw->entries() === $expected, "counts: $text");
     $unit = (new HashingEncoder($d, $n))->encode($text);
-    $normalized = array_map(fn($x) => 1 / sqrt(count($expected)), $expected);
+    $normalized = array_map(fn($x) => (int) round(255 / sqrt(count($expected))), $expected);
     checkText($unit->entries() === $normalized, "normalization: $text");
 }
 $grams = new NGramEncoder(2);
@@ -57,7 +57,7 @@ foreach ([1, 2, 3, 8] as $n) {
 $encoder = new HashingEncoder();
 $config = $encoder->toArray();
 checkText($encoder instanceof TextEncoder && $config === [
-    'type' => 'hashing', 'version' => 'byte-ngram-v1', 'unit' => 'byte',
+    'type' => 'hashing', 'version' => 'byte-ngram-v2', 'unit' => 'byte',
     'hash' => 'crc32-low-bits', 'n' => 3, 'dimension' => 4096, 'normalization' => 'l2',
 ], 'default manifest');
 foreach ([
@@ -85,7 +85,7 @@ foreach (['abcde', str_repeat('a', 262144)] as $text) {
     $base = memory_get_usage();
     $x = $wide->encode($text);
     checkText(memory_get_peak_usage() - $base < 131072, 'unexpected dense or window buffer');
-    checkText($x->dimension() === 1 << 24 && array_sum($x->entries()) == strlen($text) - 2, 'wide vector');
+    checkText($x->dimension() === 1 << 24 && array_sum($x->entries()) === (strlen($text) - 2) % 256, 'wide vector');
 }
 
 // Independent dense reference using the hexadecimal CRC32B representation.
@@ -95,13 +95,13 @@ for ($i = 0; $i <= strlen($sample) - 3; ++$i) {
     ++$dense[$bucket];
 }
 $norm = sqrt(array_sum(array_map(fn($x) => $x * $x, $dense)));
-$dense = array_map(fn($x) => $x / $norm, $dense);
+$dense = array_map(fn($x) => (int) round(255 * $x / $norm), $dense);
 $sparse = $encoder->encode($sample);
 checkText($sparse->toDense() === $dense, 'independent features');
 $cells = [];
 foreach ([5, 7, 11] as $p) {
-    $weights = array_map(fn($i) => ($i % $p) / $p, array_keys($dense));
-    $cells[] = new Cell("c$p", $weights, new Softmax(), 0.25);
+    $weights = array_map(fn($i) => $i % $p, array_keys($dense));
+    $cells[] = new Cell("c$p", $weights, new Softmax(), 25);
 }
 $net = new Network('text', [new Layer('output', $cells)]);
 checkText($net->calculateSparse($sparse) === $net->Calculate($dense), 'dense prediction');

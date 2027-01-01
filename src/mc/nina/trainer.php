@@ -12,7 +12,7 @@ use function mc\euclidean_distance;
  * Neural network trainer for genetic algorithm-based learning
  * 
  * Creates a population of networks based on a base network and evolutionarily
- * improves their performance based on training data. Uses Manhattan distance
+ * improves their performance based on training data. Uses Euclidean distance
  * to evaluate prediction quality.
  * 
  * @package mc\nina
@@ -21,7 +21,7 @@ use function mc\euclidean_distance;
  * 
  * @example
  * ```php
- * $network = new Network([new Layer([new Cell("input", [0.5, 0.3])])]);
+ * $network = Network::Create('demo', 1, 5);
  * $trainer = new Trainer($network, 10);
  * $trainer->Train("hello", "world");
  * $bestNetwork = $trainer->getBestNetwork();
@@ -41,41 +41,31 @@ class Trainer
      * 
      * @param Network $network Base neural network for training
      * @param int $pull Population size (1-1000)
+     * @param int|float $mutationRate Percentage; fractions strictly between 0 and 1 are scaled by 100
      * 
-     * @throws ValidationException If the network is not a Network instance
      * @throws TrainingException If the population size is incorrect
      * 
      * @example
      * ```php
-     * $network = new Network([new Layer([new Cell("test", [0.5])])]);
+     * $network = Network::Create('demo', 1, 1);
      * $trainer = new Trainer($network, 50); // Creates population of 50 networks
      * ```
      */
     public function __construct(Network $network, int $pull, int|float $mutationRate = 10)
     {
-        // Validate network
-        if (!($network instanceof Network)) {
-            throw ValidationException::invalidValue(
-                'network',
-                $network,
-                'Network instance',
-                "got " . gettype($network)
-            );
-        }
-        
         // Validate pull size
         if ($pull <= 0) {
             throw TrainingException::invalidParameters('pull', $pull, 'must be positive');
         }
-        
+
         if ($pull > 1000) {
             throw TrainingException::invalidParameters('pull', $pull, 'too large (max 1000)');
         }
-        
+
         if (is_float($mutationRate) && $mutationRate > 0.0 && $mutationRate < 1.0) {
-            $normalizedRate = (int)round($mutationRate * 100);
+            $normalizedRate = (int) round($mutationRate * 100);
         } else {
-            $normalizedRate = (int)round($mutationRate);
+            $normalizedRate = (int) round($mutationRate);
         }
         $this->mutationRate = max(0, min(100, $normalizedRate));
         $this->best_network = $network;
@@ -132,14 +122,14 @@ class Trainer
     /**
      * Tests network performance on input/expected data pair
      * 
-     * Uses Manhattan distance to measure the difference between
+     * Uses Euclidean distance to measure the difference between
      * predicted and expected results. Lower value means better performance.
      * 
      * @param Network $network Network to test
      * @param string $input Input data for prediction
      * @param string $expected Expected result
      * 
-     * @return float Manhattan distance between predicted and expected result
+     * @return float Euclidean distance between predicted and expected byte vectors
      * 
      * @throws ComputationException If computation result is invalid
      * @throws TrainingException If testing failed
@@ -147,20 +137,24 @@ class Trainer
     private static function Test(Network $network, string|array $input, string|array $expected): float
     {
         try {
-            if (is_array($input) && is_array($expected)) {
-                $calculated = $network->Calculate($input);
-                $result = euclidean_distance($calculated, $expected);
-            } else {
-                $inputStr = is_array($input) ? \mc\array2string($input) : $input;
-                $expectedStr = is_array($expected) ? \mc\array2string($expected) : $expected;
-                $predictor = new Predictor($network);
-                $calculated = $predictor->Predict($inputStr);
-                $result = euclidean_distance(
-                    $calculated,
-                    $expectedStr
-                );
+            if (\is_string($input)) {
+                $input = \mc\string2array($input);
             }
-            
+            if (\is_string($expected)) {
+                $expected = \mc\string2array($expected);
+            }
+            $calculated = $network->Calculate($input);
+
+            if (\count($calculated) < \count($expected)) {
+                $calculated = \array_pad($calculated, \count($expected), 0);
+            }
+
+            if (\count($calculated) > \count($expected)) {
+                $expected = \array_pad($expected, \count($calculated), 0);
+            }
+
+            $result = euclidean_distance($calculated, $expected);
+
             if (!is_finite($result)) {
                 throw ComputationException::invalidNumericalValue(
                     $result,
@@ -168,10 +162,10 @@ class Trainer
                 );
             }
 
-            if (defined('__DEBUG__') && __DEBUG__) {
+            if (\defined('__DEBUG__') && __DEBUG__) {
                 echo "[DEBUG] Distance: {$result}\n";
             }
-            
+
             return $result;
         } catch (\Exception $e) {
             throw TrainingException::invalidTrainingData(
@@ -204,18 +198,18 @@ class Trainer
     public function Train(string|array $input, string|array $expected): void
     {
         // Validate inputs
-        if (empty($input)) {
+        if ($input === '' || $input === []) {
             throw TrainingException::invalidTrainingData('input cannot be empty');
         }
-        
-        if (empty($expected)) {
+
+        if ($expected === '' || $expected === []) {
             throw TrainingException::invalidTrainingData('expected cannot be empty');
         }
-        
+
         try {
             $best = $this->best_network;
             $bestScore = self::Test($best, $input, $expected);
-            
+
             foreach ($this->networks as $index => $network) {
                 try {
                     $score = self::Test($network, $input, $expected);
@@ -231,11 +225,11 @@ class Trainer
                     );
                 }
             }
-            
+
             $this->best_network = $best;
             $populationSize = count($this->networks);
             $this->networks = [];
-            
+
             for ($i = 0; $i < $populationSize; ++$i) {
                 $this->networks[] = $this->best_network->Born($this->mutationRate);
             }
@@ -291,7 +285,7 @@ class Trainer
 
         // Include a memetic (guided variation) candidate in the population if inputs are numeric arrays
         if (!empty($this->networks) && is_array($pairs[0][0]) && is_array($pairs[0][1])) {
-            $guidedCandidate = $this->best_network->Born(max(1, (int)($this->mutationRate / 2)));
+            $guidedCandidate = $this->best_network->Born(max(1, (int) ($this->mutationRate / 2)));
             $guidedTrainer = new BackpropagationTrainer(
                 $guidedCandidate,
                 new \mc\nina\loss\MeanSquaredError(),

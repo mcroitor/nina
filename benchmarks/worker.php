@@ -28,7 +28,7 @@ function makeNetwork(int $width, int $depth): Network
         for ($c = 0; $c < $width; ++$c) {
             $weights = [];
             for ($w = 0; $w < $width; ++$w) {
-                $weights[] = mt_rand(500, 1500) / (1000 * $width);
+                $weights[] = mt_rand(1, max(1, intdiv(\mc\MAX_WEIGHT, $width)));
             }
             $cells[] = new Cell("$l:$c", $weights);
         }
@@ -54,8 +54,8 @@ function run(array $cfg): array
     };
     $opt->setWeightDecay($cfg['l2']);
     $opt->setL1($cfg['l1']);
-    $input = array_fill(0, $n, $cfg['strings'] ? '0.5' : 0.5);
-    $expected = array_fill(0, $n, 0.25);
+    $input = array_fill(0, $n, $cfg['strings'] ? '2' : 2);
+    $expected = array_fill(0, $n, 64);
     $loss = null;
     $epochs = 0;
     if ($mode === 'average') {
@@ -71,18 +71,18 @@ function run(array $cfg): array
             };
             $kernel = 'legacy_array_map_fixture';
         }
-        $warmup = array_fill(0, $n, 0.5);
+        $warmup = array_fill(0, $n, 5);
         $average($warmup, $batch);
         unset($warmup);
         $rows = [];
         for ($i = 0; $i < $count; ++$i) {
             // As in writeGradientsFromCache(), rows have already been accessed by reference.
             $row = &$rows[$i];
-            $row = array_fill(0, $n, $i % 2 ? -0.5 : 0.5);
+            $row = array_fill(0, $n, $i % 2 ? -5 : 5);
             unset($row);
         }
     } elseif ($mode === 'update') {
-        $cell = new Cell('update', array_fill(0, $n, 0.25));
+        $cell = new Cell('update', array_fill(0, $n, 64));
         $opt->update($cell, $input, $rate);
     } else {
         $network = makeNetwork($n, $cfg['depth']);

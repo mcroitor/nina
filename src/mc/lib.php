@@ -13,6 +13,59 @@
 
 namespace mc;
 
+const WEIGHT_MODULUS = 256;
+const MAX_WEIGHT = WEIGHT_MODULUS - 1;
+
+/** Whole numeric values accepted as loss inputs without rounding or wrapping. */
+function is_byte(mixed $value): bool
+{
+    return (is_int($value) || is_float($value))
+        && $value >= 0 && $value <= MAX_WEIGHT && (int) $value == $value;
+}
+const LOGIT_SCALE = 16;
+
+/** Round once at a numeric boundary; the mask also wraps negative integers. */
+function byte(int|float $value): int
+{
+    if (is_int($value)) {
+        return $value & MAX_WEIGHT;
+    }
+    if (!is_finite($value)) {
+        throw nina\exception\ComputationException::invalidNumericalValue($value, 'byte');
+    }
+    return (int) fmod(round($value), WEIGHT_MODULUS) & MAX_WEIGHT;
+}
+
+/** Signed representative for scaling, clipping and averaging a gradient. */
+function signed_byte(int $value): int
+{
+    $half = WEIGHT_MODULUS >> 1;
+    return (($value & MAX_WEIGHT) ^ $half) - $half;
+}
+
+/** Clamp an integer parameter or loss without wrapping. */
+function saturate(int $value): int
+{
+    return max(0, min(MAX_WEIGHT, $value));
+}
+
+/** Deltas are signed amounts, not encoded gradient bytes. Round before adding. */
+function adjust_weight(int $weight, int|float $delta): int
+{
+    if (is_float($delta) && !is_finite($delta)) {
+        throw nina\exception\ComputationException::invalidNumericalValue($delta, 'parameter delta');
+    }
+    $step = max(-MAX_WEIGHT, min(MAX_WEIGHT, $delta));
+    return saturate($weight + (int) round($step));
+}
+
+/** Nearest integer, ties away from zero. Denominator must be positive. */
+function rounded_div(int $value, int $denominator): int
+{
+    $half = intdiv($denominator, 2);
+    return intdiv($value + ($value < 0 ? -$half : $half), $denominator);
+}
+
 /**
  * Generates a random string in the specified format
  * 
@@ -37,19 +90,19 @@ function uuid(
     if ($chars === "0123456789abcdef" && $format === "xxxx-xxxx-xxxx-xxxx") {
         return sprintf(
             '%04x-%04x-%04x-%04x',
-            mt_rand(0, 0xffff),
-            mt_rand(0, 0xffff),
-            mt_rand(0, 0xffff),
-            mt_rand(0, 0xffff)
+            \mt_rand(0, 0xffff),
+            \mt_rand(0, 0xffff),
+            \mt_rand(0, 0xffff),
+            \mt_rand(0, 0xffff)
         );
     }
     $result = "";
-    $charsLen = strlen($chars) - 1;
-    $formatLen = strlen($format);
+    $charsLen = \strlen($chars) - 1;
+    $formatLen = \strlen($format);
 
     for ($i = 0; $i < $formatLen; $i++) {
         if ($format[$i] == "x") {
-            $result .= $chars[mt_rand(0, $charsLen)];
+            $result .= $chars[\mt_rand(0, $charsLen)];
         } else {
             $result .= $format[$i];
         }
@@ -60,27 +113,23 @@ function uuid(
 /**
  * Mutates a value with given probability
  * 
- * Adds a random small change to the value with probability
- * determined by the precision parameter. Result is limited to range [0, 1].
+ * Attempts a one-unit step in either direction with the given probability.
  * 
- * @param float $value Original value for mutation
+ * @param int $value Original byte for mutation
  * @param int $precision Mutation probability in percent (0-100)
  * 
- * @return float Mutated value in range [0, 1]
+ * @return int Mutated byte
  * 
  * @example
  * ```php
- * $weight = 0.5;
+ * $weight = 128;
  * $mutated = mutate($weight, 10); // 10% probability of change
  * ```
  */
-function mutate(float $value, int $precision = 0): float {
-    $rand = mt_rand(0, 100);
-    if($rand < $precision) {
-        $value += 0.005 * mt_rand(-100, 100);
-    }
-    $value = limit($value, -1., 1.);
-    return $value;
+function mutate(int $value, int $precision = 0): int
+{
+    $value = saturate($value);
+    return mt_rand(1, 100) <= $precision ? adjust_weight($value, mt_rand(0, 1) ? 1 : -1) : $value;
 }
 
 /**
@@ -118,33 +167,33 @@ function limit(float $number, float $min = 0., float $max = 1.): float
  * Creates an array of specified size with default value
  * 
  * @param int $size Size of the array to create
- * @param float $value Value to fill the array with (default 0)
+ * @param int $value Value to fill the array with (default 0)
  * 
  * @return array Array of specified size filled with value
  * 
  * @example
  * ```php
  * $zeros = array_create(5);        // [0, 0, 0, 0, 0]
- * $ones = array_create(3, 1.0);    // [1.0, 1.0, 1.0]
+ * $ones = array_create(3, 1);    // [1, 1, 1]
  * ```
  */
-function array_create(int $size, float $value = 0.): array {
-    $result = [];
-    $result = array_pad($result, $size, $value);
-    return $result;
+function array_create(int $size, int $value = 0): array
+{
+    return array_fill(0, $size, byte($value));
 }
 
 /**
- * Creates an array of specified size filled with random float values in range [0, 1]
+ * Creates an array of specified size filled with random bytes
  * 
  * @param int $size Size of the array to create
  * 
  * @return array Array of specified size filled with random values
  */
-function array_random(int $size): array {
+function array_random(int $size): array
+{
     $result = [];
     for ($i = 0; $i < $size; $i++) {
-        $result[$i] = rand(0, 100) / 100.0;
+        $result[$i] = mt_rand(0, MAX_WEIGHT);
     }
     return $result;
 }
@@ -164,7 +213,8 @@ function array_random(int $size): array {
  * print_array([1.5, 2.3, 0.8]); // Outputs: "1.5 2.3 0.8 \n"
  * ```
  */
-function print_array(array $array): void {
+function print_array(array $array): void
+{
     foreach ($array as $value) {
         echo "{$value} ";
     }
@@ -187,8 +237,9 @@ function print_array(array $array): void {
  * $normalized = char2float(' '); // 32/255 ≈ 0.125
  * ```
  */
-function char2float(string $char): float {
-    return ord($char) / 255;
+function char2float(string $char): float
+{
+    return \ord($char) / 255;
 }
 
 /**
@@ -207,57 +258,59 @@ function char2float(string $char): float {
  * $char = float2char(0.125); // Approximately ' ' (code 32)
  * ```
  */
-function float2char(float $value): string {
-    return chr(intval(limit($value) * 255));
+function float2char(float $value): string
+{
+    return \chr(\intval(limit($value) * 255));
 }
 
 /**
- * Converts an array of normalized values to a string
+ * Converts an array of bytes to a string
  * 
  * Converts each array element to a character and combines them into a string.
  * 
- * @param array $array Array of normalized values (0-1)
+ * @param array<int> $array Byte values
  * 
  * @return string String created from character array
  * 
  * @example
  * ```php
- * $string = array2string([0.255, 0.125, 0.3]); // Creates string from characters
+ * $string = array2string([65, 66, 67]); // ABC
  * ```
  */
-function array2string(array $array): string {
+function array2string(array $array): string
+{
     $result = "";
     foreach ($array as $value) {
-        $result .= float2char($value);
+        $result .= chr(byte($value));
     }
     return $result;
 }
 
 /**
- * Converts a string to an array of normalized values
+ * Converts a string to an array of bytes
  * 
- * Converts each character of the string to a normalized value (0-1).
  * If the specified array size is larger than string length, pads with zeros.
  * 
  * @param string $string String to convert
  * @param int $array_size Desired array size (0 = string length)
  * 
- * @return array Array of normalized character values
+ * @return array<int> Byte values
  * 
  * @example
  * ```php
- * $array = string2array("ABC");    // [0.255, 0.258, 0.262]
- * $array = string2array("AB", 5);  // [0.255, 0.258, 0, 0, 0]
+ * $array = string2array("ABC");    // [65, 66, 67]
+ * $array = string2array("AB", 5);  // [65, 66, 0, 0, 0]
  * ```
  */
-function string2array(string $string, int $array_size = 0): array {
+function string2array(string $string, int $array_size = 0): array
+{
     $result = [];
-    if($array_size == 0) {
+    if ($array_size == 0) {
         $array_size = strlen($string);
     }
     $len = strlen($string) < $array_size ? strlen($string) : $array_size;
     for ($i = 0; $i < $len; $i++) {
-        $result[] = char2float($string[$i]);
+        $result[] = ord($string[$i]);
     }
     for ($i = $len; $i < $array_size; $i++) {
         $result[] = 0;
@@ -266,31 +319,31 @@ function string2array(string $string, int $array_size = 0): array {
 }
 
 /**
- * Calculates Euclidean distance between two vectors or strings
+ * Calculates Euclidean distance between two vector
  * 
- * If strings are passed, automatically converts them to arrays.
  * Calculates the square root of the sum of squared differences of elements.
+ * Arrays must have the same size.
  * 
- * @param array|string $a First vector or string
- * @param array|string $b Second vector or string
+ * @param array $a First vector
+ * @param array $b Second vector
  * 
  * @return float Euclidean distance between vectors
  * 
  * @example
  * ```php
  * $distance = euclidean_distance([1, 2], [4, 6]); // sqrt((1-4)² + (2-6)²) = 5
- * $distance = euclidean_distance("AB", "CD");     // Distance between strings
  * ```
  */
-function euclidean_distance(array|string $a, array|string $b): float {
-    if(is_string($a)) {
-        $a = string2array($a);
+function euclidean_distance(array $a, array $b): float
+{
+    $len_a = \count($a);
+    $len_b = \count($b);
+    if ($len_a != $len_b) {
+        throw new \InvalidArgumentException("Arrays must have the same size: {$len_a} != {$len_b}");
     }
-    if(is_string($b)) {
-        $b = string2array($b);
-    }
+
     $result = 0;
-    for ($i = 0; $i < count($a); $i++) {
+    for ($i = 0; $i < $len_a; $i++) {
         $result += ($a[$i] - $b[$i]) ** 2;
     }
     return sqrt($result);
@@ -299,36 +352,29 @@ function euclidean_distance(array|string $a, array|string $b): float {
 /**
  * Calculates Manhattan distance between two vectors or strings
  * 
- * If strings are passed, automatically converts them to arrays.
  * Calculates the sum of absolute differences of corresponding elements.
  * Arrays must have the same size.
  * 
- * @param array|string $a First vector or string
- * @param array|string $b Second vector or string
+ * @param array|string $a First vector
+ * @param array|string $b Second vector
  * 
  * @return float Manhattan distance between vectors, -1 on error
  * 
  * @example
  * ```php
  * $distance = manhattan_distance([1, 2], [4, 6]); // |1-4| + |2-6| = 7
- * $distance = manhattan_distance("AB", "CD");     // Distance between strings
  * ```
  */
-function manhattan_distance(array|string $a, array|string $b): float {
+function manhattan_distance(array $a, array $b): float
+{
+    $len_a = \count($a);
+    $len_b = \count($b);
+    if ($len_a != $len_b) {
+        throw new \InvalidArgumentException("Arrays must have the same size: {$len_a} != {$len_b}");
+    }
+
     $result = 0;
-    if(is_string($a)) {
-        $a = string2array($a);
-    }
-    if(is_string($b)) {
-        $b = string2array($b);
-    }
-    if(count($a) != count($b)) {
-        echo "[error] arrays must have the same size\n";
-        echo "[debug] a: " . json_encode($a) . ", size: " . count($a) . "\n";
-        echo "[debug] b: " . json_encode($b) . ", size: " . count($b) . "\n";
-        return -1;
-    }
-    for ($i = 0; $i < count($a); $i++) {
+    for ($i = 0; $i < $len_a; $i++) {
         $result += abs($a[$i] - $b[$i]);
     }
     return $result;

@@ -7,7 +7,7 @@ use InvalidArgumentException;
 
 final readonly class SparseVector
 {
-    /** @var array<int,float> Nonzero entries in ascending index order. */
+    /** @var array<int,int> Nonzero bytes in ascending index order. */
     private array $entries;
 
     public function __construct(private int $dimension, array $values)
@@ -23,8 +23,9 @@ final readonly class SparseVector
             if ((!is_int($value) && !is_float($value)) || !is_finite($value)) {
                 throw new InvalidArgumentException("Expected a finite number at index $index");
             }
-            if ($value != 0.0) {
-                $entries[$index] = (float)$value;
+            $value = \mc\byte($value);
+            if ($value !== 0) {
+                $entries[$index] = $value;
             }
         }
         ksort($entries, SORT_NUMERIC);
@@ -56,7 +57,7 @@ final readonly class SparseVector
 
     public function toDense(): array
     {
-        $dense = array_fill(0, $this->dimension, 0.0);
+        $dense = array_fill(0, $this->dimension, 0);
         foreach ($this->entries as $index => $value) {
             $dense[$index] = $value;
         }

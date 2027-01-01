@@ -26,7 +26,7 @@ function activation(array $sizes, int $layer): Sigmoid|Tanh
         ? new Sigmoid() : new Tanh();
 }
 
-function buildNetwork(string $profile, int $seed, bool $bias = false): Network
+function buildNetwork(string $profile, int $seed): Network
 {
     mt_srand($seed, MT_RAND_MT19937);
     $init = new XavierInitializer();
@@ -38,7 +38,7 @@ function buildNetwork(string $profile, int $seed, bool $bias = false): Network
         $out = $sizes[$i];
         for ($j = 0; $j < $out; ++$j) {
             $cells[] = new Cell(sprintf('L%02d_C%03d', $i, $j),
-                $init->initialize($in, $in, $out), activation($sizes, $i), $bias ? 0.0 : null);
+                $init->initialize($in, $in, $out), activation($sizes, $i));
         }
         $layers[] = new Layer(sprintf('L%02d', $i), $cells);
     }
@@ -144,7 +144,7 @@ final class Codec
     {
         $bytes = '';
         foreach ($this->encodeBlock($block) as $v) {
-            $bytes .= chr(quantize($v));
+            $bytes .= chr($v);
         }
         return $bytes;
     }
@@ -153,7 +153,7 @@ final class Codec
     {
         $code = [];
         for ($i = 0; $i < strlen($bytes); ++$i) {
-            $code[] = ord($bytes[$i]) / 255.0;
+            $code[] = ord($bytes[$i]);
         }
         return $this->decodeBlock($code);
     }

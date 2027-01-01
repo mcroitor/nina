@@ -4,7 +4,6 @@ namespace mc\nina\optimizer;
 
 use mc\nina\Cell;
 use mc\nina\exception\ValidationException;
-use mc\nina\exception\ComputationException;
 
 /**
  * RMSprop (Root Mean Square Propagation) optimizer.
@@ -94,20 +93,10 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
         return $this->momentum;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
+    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
-        $this->validateLearningRate($learningRate);
-
-        $dna = $cell->GetDna();
-        $size = count($dna);
-
-        if (count($gradients) !== $size) {
-            throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
-        }
-
         $cellKey = $cell;
-        $width = $size;
-        $size += (int)($db !== null);
+        $size = count($gradients);
 
         if (!isset($this->v[$cellKey])) {
             $this->v[$cellKey] = array_fill(0, $size, 0.0);
@@ -117,21 +106,7 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
         }
 
         $deltas = [];
-        for ($i = 0; $i < $size; $i++) {
-            $gradient = $i === $width ? $db : $gradients[$i];
-            if (!is_numeric($gradient)) {
-                throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
-            }
-            $g = (float)$gradient;
-            if (!is_finite($g)) {
-                throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-            }
-
-            // Apply regularization (L1 / L2)
-            if ($i < $width) {
-                $g = $this->applyRegularization($g, $dna[$i]);
-            }
-
+        foreach ($gradients as $i => $g) {
             // Update moving average of squared gradients: v = alpha * v + (1 - alpha) * g^2
             $this->v[$cellKey][$i] = $this->alpha * $this->v[$cellKey][$i] + (1.0 - $this->alpha) * ($g * $g);
 
@@ -147,7 +122,6 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
             $deltas[] = -$learningRate * $step;
         }
 
-        unset($dna); // Release the read snapshot before writing to the cell.
         $this->commitDeltas($cell, $deltas);
     }
 

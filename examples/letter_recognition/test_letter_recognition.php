@@ -119,7 +119,8 @@ function displayPattern(array $pattern, string $title = ""): void
  */
 function analyzeResult(array $result): array
 {
-    $average = array_sum($result) / count($result);
+    $result = array_map(static fn($v) => $v / \mc\MAX_WEIGHT, $result);
+    $average = $result[count($result) - 1];
     $isLetterA = $average > 0.5;
     
     // Дополнительная статистика
@@ -147,7 +148,7 @@ if ($argc < 3) {
     echo "  network_file  - путь к JSON файлу с сохраненной моделью\n";
     echo "  pattern_file  - путь к файлу с паттерном для тестирования\n\n";
     echo "Пример:\n";
-    echo "  php test_letter_recognition.php letter_a_recognition_model.json pattern_a.txt\n\n";
+    echo "  php test_letter_recognition.php a_recognition_model.nina pattern_a.txt\n\n";
     echo "Формат файла паттерна:\n";
     echo "  JSON: [0,1,1,0,1,0,0,1,...]\n";
     echo "  Текст: построчно с символами 0 и 1\n";
@@ -168,12 +169,12 @@ try {
         throw new Exception("Файл сети не найден: $networkFile");
     }
     
-    $modelJson = file_get_contents($networkFile);
-    if ($modelJson === false) {
-        throw new Exception("Не удалось прочитать файл сети: $networkFile");
+    $network = str_ends_with($networkFile, '.json')
+        ? Network::Load(file_get_contents($networkFile))
+        : (new \mc\nina\serialization\BinaryModelSerializer())->load($networkFile);
+    if (!in_array($network->GetLayer($network->GetNrLayers() - 1)->GetSize(), [1, 2], true)) {
+        throw new RuntimeException('Ожидается один выход Sigmoid или два выхода Softmax');
     }
-    
-    $network = Network::Load($modelJson);
     
     echo "✓ Сеть успешно загружена:\n";
     echo "  - Название: " . $network->GetName() . "\n";
@@ -205,7 +206,7 @@ try {
     $analysis = analyzeResult($result);
     
     echo "✓ Результат обработки:\n";
-    echo sprintf("  - Среднее значение выходов: %.6f\n", $analysis['average']);
+    echo sprintf("  - Оценка класса A: %.6f\n", $analysis['average']);
     echo sprintf("  - Минимальное значение: %.6f\n", $analysis['min']);
     echo sprintf("  - Максимальное значение: %.6f\n", $analysis['max']);
     echo sprintf("  - Активных выходов (>0.5): %d из %d\n", 
@@ -234,12 +235,12 @@ try {
     // Конвертируем паттерн в строку для Predictor
     $patternString = "";
     foreach ($expandedPattern as $pixel) {
-        $patternString .= chr(min(255, max(0, (int)round($pixel * 255))));
+        $patternString .= chr(\mc\byte($pixel));
     }
     
     $predictionString = $predictor->Predict($patternString);
     $predValues = \mc\string2array($predictionString);
-    $avgPred = array_sum($predValues) / count($predValues);
+    $avgPred = $predValues[count($result) - 1] / \mc\MAX_WEIGHT;
     
     echo sprintf("✓ Predictor результат: %.6f\n", $avgPred);
     echo sprintf("  - Классификация: %s\n", 

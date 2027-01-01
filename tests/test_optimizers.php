@@ -41,9 +41,9 @@ function test_sgd_basic_and_validation(): bool {
     $result = true;
 
     $sgd = new SGD();
-    $result = $result && Assert::Equal('sgd', $sgd->getName());
-    $result = $result && Assert::Equal(0.0, $sgd->getMomentum());
-    $result = $result && Assert::Equal(false, $sgd->isNesterov());
+    $result = Assert::Equal('sgd', $sgd->getName()) && $result;
+    $result = Assert::Equal(0.0, $sgd->getMomentum()) && $result;
+    $result = Assert::Equal(false, $sgd->isNesterov()) && $result;
 
     // Test parameter validation
     try {
@@ -63,18 +63,18 @@ function test_sgd_basic_and_validation(): bool {
     }
 
     // Test vanilla weight update: w_new = w_old - lr * g
-    $cell = new Cell("sgd_cell_1", [1.0, 2.0]);
-    $gradients = [0.5, -0.25];
+    $cell = new Cell("sgd_cell_1", [1, 2]);
+    $gradients = [10, 246];
     $lr = 0.1;
 
     $sgd->update($cell, $gradients, $lr);
     $dna = $cell->GetDna();
 
-    $expected0 = 1.0 - 0.1 * 0.5;   // 0.95
-    $expected1 = 2.0 - 0.1 * (-0.25); // 2.025
+    $expected0 = 0;
+    $expected1 = 3;
 
-    $result = $result && Assert::True(abs($dna[0] - $expected0) < 1e-10, "Weight[0] matches SGD formula");
-    $result = $result && Assert::True(abs($dna[1] - $expected1) < 1e-10, "Weight[1] matches SGD formula");
+    $result = Assert::True(abs($dna[0] - $expected0) < 1e-10, "Weight[0] matches SGD formula") && $result;
+    $result = Assert::True(abs($dna[1] - $expected1) < 1e-10, "Weight[1] matches SGD formula") && $result;
 
     return $result;
 }
@@ -85,34 +85,34 @@ function test_sgd_basic_and_validation(): bool {
 function test_sgd_momentum_and_nesterov(): bool {
     $result = true;
 
-    $cell = new Cell("momentum_cell", [0.5]);
+    $cell = new Cell("momentum_cell", [50]);
     $sgd = new SGD(0.9, false);
 
     // Step 1: v_0 = 0.9 * 0 + 0.1 = 0.1, delta = -0.1 * 0.1 = -0.01, w = 0.49
-    $sgd->update($cell, [0.1], 0.1);
+    $sgd->update($cell, [10], 0.1);
     $dna1 = $cell->GetDna();
-    $result = $result && Assert::True(abs($dna1[0] - 0.49) < 1e-10, "Momentum step 1 matches");
+    $result = Assert::True($dna1[0] === 49, "Momentum step 1 matches") && $result;
 
     // Step 2: v_1 = 0.9 * 0.1 + 0.1 = 0.19, delta = -0.1 * 0.19 = -0.019, w = 0.49 - 0.019 = 0.471
-    $sgd->update($cell, [0.1], 0.1);
+    $sgd->update($cell, [10], 0.1);
     $dna2 = $cell->GetDna();
-    $result = $result && Assert::True(abs($dna2[0] - 0.471) < 1e-10, "Momentum step 2 accumulates");
+    $result = Assert::True($dna2[0] === 47, "Momentum step 2 accumulates") && $result;
 
     // Test reset clears velocity
     $sgd->reset();
-    $cell->setDna([0.5]);
-    $sgd->update($cell, [0.1], 0.1);
+    $cell->setDna([50]);
+    $sgd->update($cell, [10], 0.1);
     $dnaAfterReset = $cell->GetDna();
-    $result = $result && Assert::True(abs($dnaAfterReset[0] - 0.49) < 1e-10, "Reset cleared velocity");
+    $result = Assert::True($dnaAfterReset[0] === 49, "Reset cleared velocity") && $result;
 
     // Test Nesterov momentum
-    $cellNesterov = new Cell("nesterov_cell", [0.5]);
+    $cellNesterov = new Cell("nesterov_cell", [50]);
     $sgdN = new SGD(0.9, true);
-    $result = $result && Assert::True($sgdN->isNesterov(), "Nesterov flag is true");
+    $result = Assert::True($sgdN->isNesterov(), "Nesterov flag is true") && $result;
     // Step 1: v = 0.9*0 + 0.1 = 0.1, step = 0.9*0.1 + 0.1 = 0.19, delta = -0.1 * 0.19 = -0.019
-    $sgdN->update($cellNesterov, [0.1], 0.1);
+    $sgdN->update($cellNesterov, [10], 0.1);
     $dnaN = $cellNesterov->GetDna();
-    $result = $result && Assert::True(abs($dnaN[0] - (0.5 - 0.019)) < 1e-10, "Nesterov step matches formula");
+    $result = Assert::True($dnaN[0] === 48, "Nesterov step matches formula") && $result;
 
     return $result;
 }
@@ -124,24 +124,24 @@ function test_regularization(): bool {
     $result = true;
 
     // L2 regularization: g_reg = g + lambda * w
-    $cell = new Cell("reg_cell_l2", [2.0]);
+    $cell = new Cell("reg_cell_l2", [200]);
     $sgd = new SGD(0.0, false, 0.01); // weightDecay = 0.01
-    $result = $result && Assert::Equal(0.01, $sgd->getWeightDecay());
+    $result = Assert::Equal(0.01, $sgd->getWeightDecay()) && $result;
 
     // Gradient = 0.1. g_reg = 0.1 + 0.01 * 2.0 = 0.12. Update = -0.1 * 0.12 = -0.012. w = 1.988
-    $sgd->update($cell, [0.1], 0.1);
+    $sgd->update($cell, [1], 1);
     $dna = $cell->GetDna();
-    $result = $result && Assert::True(abs($dna[0] - 1.988) < 1e-10, "L2 weight decay correctly penalizes large weights");
+    $result = Assert::True($dna[0] === 197, "L2 weight decay correctly penalizes large weights") && $result;
 
     // L1 regularization: g_reg = g + l1 * sign(w)
-    $cellL1 = new Cell("reg_cell_l1", [2.0]);
-    $sgdL1 = new SGD(0.0, false, 0.0, 0.05); // l1 = 0.05
-    $result = $result && Assert::Equal(0.05, $sgdL1->getL1());
+    $cellL1 = new Cell("reg_cell_l1", [2]);
+    $sgdL1 = new SGD(0.0, false, 0.0, 1);
+    $result = Assert::Equal(1.0, $sgdL1->getL1()) && $result;
 
     // Gradient = 0.1. g_reg = 0.1 + 0.05 * 1.0 = 0.15. Update = -0.1 * 0.15 = -0.015. w = 1.985
-    $sgdL1->update($cellL1, [0.1], 0.1);
+    $sgdL1->update($cellL1, [1], 1);
     $dnaL1 = $cellL1->GetDna();
-    $result = $result && Assert::True(abs($dnaL1[0] - 1.985) < 1e-10, "L1 regularization correctly applies sign penalty");
+    $result = Assert::True($dnaL1[0] === 0, "L1 regularization correctly applies sign penalty") && $result;
 
     return $result;
 }
@@ -153,10 +153,10 @@ function test_adam_optimizer(): bool {
     $result = true;
 
     $adam = new Adam(0.9, 0.999, 1e-8);
-    $result = $result && Assert::Equal('adam', $adam->getName());
-    $result = $result && Assert::Equal(0.9, $adam->getBeta1());
-    $result = $result && Assert::Equal(0.999, $adam->getBeta2());
-    $result = $result && Assert::Equal(1e-8, $adam->getEpsilon());
+    $result = Assert::Equal('adam', $adam->getName()) && $result;
+    $result = Assert::Equal(0.9, $adam->getBeta1()) && $result;
+    $result = Assert::Equal(0.999, $adam->getBeta2()) && $result;
+    $result = Assert::Equal(1e-8, $adam->getEpsilon()) && $result;
 
     // Test parameter validation
     try {
@@ -176,9 +176,9 @@ function test_adam_optimizer(): bool {
     }
 
     // Step 1 update verification
-    $cell = new Cell("adam_cell", [1.0]);
-    $g = 0.2;
-    $lr = 0.01;
+    $cell = new Cell("adam_cell", [1]);
+    $g = 2;
+    $lr = 1;
 
     // m = (1-0.9)*0.2 = 0.02, m_hat = 0.02 / (1-0.9) = 0.2
     // v = (1-0.999)*(0.2^2) = 0.00004, v_hat = 0.00004 / (1-0.999) = 0.04
@@ -186,14 +186,14 @@ function test_adam_optimizer(): bool {
     // w_new ≈ 1.0 - 0.01 = 0.99
     $adam->update($cell, [$g], $lr);
     $dna = $cell->GetDna();
-    $result = $result && Assert::True(abs($dna[0] - 0.99) < 1e-5, "Adam step 1 computes normalized update: {$dna[0]} ≈ 0.99");
+    $result = Assert::True($dna[0] === 0, "Adam step 1 computes normalized update") && $result;
 
     // Test Adam reset
     $adam->reset();
-    $cell->setDna([1.0]);
+    $cell->setDna([1]);
     $adam->update($cell, [$g], $lr);
     $dnaReset = $cell->GetDna();
-    $result = $result && Assert::True(abs($dnaReset[0] - 0.99) < 1e-5, "Adam reset re-initializes step count and moments");
+    $result = Assert::True($dnaReset[0] === 0, "Adam reset re-initializes step count and moments") && $result;
 
     return $result;
 }
@@ -205,9 +205,9 @@ function test_rmsprop_optimizer(): bool {
     $result = true;
 
     $rmsprop = new RMSprop(0.9, 1e-8, 0.0);
-    $result = $result && Assert::Equal('rmsprop', $rmsprop->getName());
-    $result = $result && Assert::Equal(0.9, $rmsprop->getAlpha());
-    $result = $result && Assert::Equal(1e-8, $rmsprop->getEpsilon());
+    $result = Assert::Equal('rmsprop', $rmsprop->getName()) && $result;
+    $result = Assert::Equal(0.9, $rmsprop->getAlpha()) && $result;
+    $result = Assert::Equal(1e-8, $rmsprop->getEpsilon()) && $result;
 
     // Test parameter validation
     try {
@@ -223,11 +223,11 @@ function test_rmsprop_optimizer(): bool {
     // normG = 0.4 / (sqrt(0.016) + 1e-8) = 0.4 / 0.1264911 = 3.1622776
     // delta = -0.01 * 3.1622776 = -0.0316228
     // w = 1.0 - 0.0316228 = 0.968377
-    $cell = new Cell("rmsprop_cell", [1.0]);
-    $rmsprop->update($cell, [0.4], 0.01);
+    $cell = new Cell("rmsprop_cell", [1]);
+    $rmsprop->update($cell, [4], 1);
     $dna = $cell->GetDna();
-    $expected = 1.0 - 0.01 * (0.4 / sqrt(0.1 * 0.16));
-    $result = $result && Assert::True(abs($dna[0] - $expected) < 1e-5, "RMSprop step matches expected value: {$dna[0]} ≈ {$expected}");
+    $expected = 0; // 1 - round(4 / sqrt(0.1 * 16)) saturates at zero.
+    $result = Assert::True(abs($dna[0] - $expected) < 1e-5, "RMSprop step matches expected value: {$dna[0]} ≈ {$expected}") && $result;
 
     return $result;
 }
@@ -240,32 +240,32 @@ function test_learning_rate_schedules(): bool {
 
     // ConstantSchedule
     $const = new ConstantSchedule();
-    $result = $result && Assert::Equal(0.05, $const->getLearningRate(0, 0.05));
-    $result = $result && Assert::Equal(0.05, $const->getLearningRate(100, 0.05));
+    $result = Assert::Equal(0.05, $const->getLearningRate(0, 0.05)) && $result;
+    $result = Assert::Equal(0.05, $const->getLearningRate(100, 0.05)) && $result;
 
     // StepDecaySchedule: stepSize = 5, gamma = 0.5
     $step = new StepDecaySchedule(5, 0.5);
-    $result = $result && Assert::Equal(0.1, $step->getLearningRate(0, 0.1));
-    $result = $result && Assert::Equal(0.1, $step->getLearningRate(4, 0.1));
-    $result = $result && Assert::Equal(0.05, $step->getLearningRate(5, 0.1));
-    $result = $result && Assert::Equal(0.025, $step->getLearningRate(10, 0.1));
+    $result = Assert::Equal(0.1, $step->getLearningRate(0, 0.1)) && $result;
+    $result = Assert::Equal(0.1, $step->getLearningRate(4, 0.1)) && $result;
+    $result = Assert::Equal(0.05, $step->getLearningRate(5, 0.1)) && $result;
+    $result = Assert::Equal(0.025, $step->getLearningRate(10, 0.1)) && $result;
 
     // ExponentialSchedule: gamma = 0.9
     $exp = new ExponentialSchedule(0.9);
-    $result = $result && Assert::Equal(0.1, $exp->getLearningRate(0, 0.1));
-    $result = $result && Assert::True(abs($exp->getLearningRate(1, 0.1) - 0.09) < 1e-10, "Exponential decay at epoch 1");
-    $result = $result && Assert::True(abs($exp->getLearningRate(2, 0.1) - 0.081) < 1e-10, "Exponential decay at epoch 2");
+    $result = Assert::Equal(0.1, $exp->getLearningRate(0, 0.1)) && $result;
+    $result = Assert::True(abs($exp->getLearningRate(1, 0.1) - 0.09) < 1e-10, "Exponential decay at epoch 1") && $result;
+    $result = Assert::True(abs($exp->getLearningRate(2, 0.1) - 0.081) < 1e-10, "Exponential decay at epoch 2") && $result;
 
     // PlateauSchedule: patience = 2, factor = 0.5
     $plateau = new PlateauSchedule(0.5, 2, 0.01);
     $lr0 = $plateau->getLearningRate(0, 0.1, 1.0); // best = 1.0
-    $result = $result && Assert::Equal(0.1, $lr0);
+    $result = Assert::Equal(0.1, $lr0) && $result;
 
     $lr1 = $plateau->getLearningRate(1, 0.1, 0.995); // improved by < 0.01 (wait=1)
-    $result = $result && Assert::Equal(0.1, $lr1);
+    $result = Assert::Equal(0.1, $lr1) && $result;
 
     $lr2 = $plateau->getLearningRate(2, 0.1, 0.993); // wait=2 -> triggers decay!
-    $result = $result && Assert::Equal(0.05, $lr2);
+    $result = Assert::Equal(0.05, $lr2) && $result;
 
     return $result;
 }
@@ -276,58 +276,62 @@ function test_learning_rate_schedules(): bool {
 function test_backprop_trainer_full_integration(): bool {
     $result = true;
 
-    $network = Network::Create("integration_net", 2, 2, new Sigmoid());
+    $network = Network::Create("integration_net", 2, 2);
+    $network->GetLayer(1)->GetCell(0)->setBias(1);
+    $network->GetLayer(1)->GetCell(1)->setBias(1);
     $adam = new Adam(0.9, 0.999);
     $stepSchedule = new StepDecaySchedule(2, 0.5);
 
     $trainer = new BackpropagationTrainer(
         $network,
         new MeanSquaredError(),
-        0.1,
+        1,
         $adam,
         $stepSchedule
     );
 
-    $result = $result && Assert::Equal('adam', $trainer->getOptimizer()->getName());
-    $result = $result && Assert::True($trainer->getLearningRateSchedule() instanceof StepDecaySchedule, "Schedule is StepDecay");
+    $result = Assert::Equal('adam', $trainer->getOptimizer()->getName()) && $result;
+    $result = Assert::True($trainer->getLearningRateSchedule() instanceof StepDecaySchedule, "Schedule is StepDecay") && $result;
 
     // Test computeGradients method without updating weights
     $initialWeights = $network->GetLayer(0)->GetCell(0)->GetDna();
     $grads = $trainer->computeGradients([0.5, 0.5], [1.0, 0.0]);
     $weightsAfterGrad = $network->GetLayer(0)->GetCell(0)->GetDna();
 
-    $result = $result && Assert::Equal(count($grads), 2); // 2 layers
-    $result = $result && Assert::Equal($initialWeights, $weightsAfterGrad); // Weights unchanged
+    $result = Assert::Equal(count($grads), 2) && $result; // 2 layers
+    $result = Assert::Equal($initialWeights, $weightsAfterGrad) && $result; // Weights unchanged
 
     // Test mini-batch training (batchSize = 2)
     $trainingData = [
-        [[0.1, 0.2], [0.8, 0.3]],
-        [[0.4, 0.5], [0.2, 0.9]],
-        [[0.7, 0.1], [0.9, 0.1]],
-        [[0.3, 0.8], [0.1, 0.6]],
+        [[1, 2], [5, 6]],
+        [[4, 5], [6, 5]],
+        [[7, 1], [6, 6]],
+        [[3, 8], [5, 5]],
     ];
 
     $losses = $trainer->trainBatch($trainingData, 4, null, 2); // 4 epochs, batchSize = 2
-    $result = $result && Assert::Equal(4, count($losses));
+    $result = Assert::Equal(4, count($losses)) && $result;
     $lossDecreasedAdam = end($losses) < $losses[0];
-    $result = $result && Assert::True($lossDecreasedAdam, "Loss decreased with Adam and mini-batching", "Adam loss did not decrease: " . end($losses) . " >= " . $losses[0]);
+    $result = Assert::True($lossDecreasedAdam, "Loss decreased with Adam and mini-batching", "Adam loss did not decrease: " . end($losses) . " >= " . $losses[0]) && $result;
 
     // Test learning rate decay during training
-    // At epoch 0, 1: lr = 0.1. At epoch 2, 3: lr = 0.05.
+    // At epoch 0, 1: lr = 1. At epoch 2, 3: lr = 0.5.
     $currentLr = $trainer->getLearningRate();
-    $result = $result && Assert::True($currentLr <= 0.05, "Learning rate scheduled down correctly", "LR not <= 0.05: {$currentLr}");
+    $result = Assert::True($currentLr === 0.5, "Learning rate scheduled down correctly") && $result;
 
     // Test RMSprop integration
-    $networkRMS = Network::Create("rmsprop_net", 2, 2, new Sigmoid());
-    $trainerRMS = new BackpropagationTrainer($networkRMS, new MeanSquaredError(), 0.01);
+    $networkRMS = Network::Create("rmsprop_net", 2, 2);
+    $networkRMS->GetLayer(1)->GetCell(0)->setBias(1);
+    $networkRMS->GetLayer(1)->GetCell(1)->setBias(1);
+    $trainerRMS = new BackpropagationTrainer($networkRMS, new MeanSquaredError(), 0.5);
     $trainerRMS->setOptimizer(new RMSprop(0.95));
     $trainerRMS->setWeightDecay(0.001);
-    $result = $result && Assert::Equal('rmsprop', $trainerRMS->getOptimizer()->getName());
-    $result = $result && Assert::Equal(0.001, $trainerRMS->getWeightDecay());
+    $result = Assert::Equal('rmsprop', $trainerRMS->getOptimizer()->getName()) && $result;
+    $result = Assert::Equal(0.001, $trainerRMS->getWeightDecay()) && $result;
 
     $lossesRMS = $trainerRMS->trainBatch($trainingData, 10);
     $lossDecreasedRMS = end($lossesRMS) < $lossesRMS[0];
-    $result = $result && Assert::True($lossDecreasedRMS, "Loss decreased with RMSprop", "RMSprop loss did not decrease: " . end($lossesRMS) . " >= " . $lossesRMS[0]);
+    $result = Assert::True($lossDecreasedRMS, "Loss decreased with RMSprop", "RMSprop loss did not decrease: " . end($lossesRMS) . " >= " . $lossesRMS[0]) && $result;
 
     return $result;
 }
@@ -358,3 +362,4 @@ if ($framework->TotalPassed() === $framework->TotalTests()) {
 } else {
     echo "\n❌ Some optimizer tests failed.\n";
 }
+exit($framework->ExitCode());

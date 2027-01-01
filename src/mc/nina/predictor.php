@@ -20,10 +20,10 @@ use function mc\array2string;
  * 
  * @example
  * ```php
- * $network = new Network([new Layer([new Cell("output", [0.5, 0.3])])]);
+ * $network = new Network('n', [new Layer('l', [new Cell("output", [1, 0])])]);
  * $predictor = new Predictor($network);
  * $result = $predictor->Predict("hello world");
- * echo $result; // Outputs predicted string
+ * echo $result; // h
  * ```
  */
 class Predictor{
@@ -37,7 +37,6 @@ class Predictor{
      * 
      * @param Network $network Trained neural network for predictions
      * 
-     * @throws ValidationException If the passed network is not a Network instance
      * 
      * @example
      * ```php
@@ -46,16 +45,6 @@ class Predictor{
      * ```
      */
     public function __construct(Network $network){
-        // Validate network
-        if (!($network instanceof Network)) {
-            throw ValidationException::invalidValue(
-                'network',
-                $network,
-                'Network instance',
-                "got " . gettype($network)
-            );
-        }
-        
         $this->network = $network;
     }
 
@@ -82,7 +71,7 @@ class Predictor{
      */
     public function Predict(string $input): string{
         // Validate input
-        if (empty($input)) {
+        if ($input === '') {
             throw ValidationException::invalidValue('input', 'empty string', 'non-empty string');
         }
         

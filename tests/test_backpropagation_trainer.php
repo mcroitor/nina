@@ -70,19 +70,19 @@ function test_backprop_trainer_constructor(): bool {
     // Test valid constructor
     $trainer = new BackpropagationTrainer($network, $lossFunction, $learningRate);
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         $trainer->getNetwork() === $network,
         "Constructor stores network correctly"
-    );
+    ) && $result;
     
-    $result = $result && Assert::True(
+    $result = Assert::True(
         $trainer->getLossFunction() === $lossFunction,
         "Constructor stores loss function correctly"
-    );
+    ) && $result;
     
-    $result = $result && Assert::Equal($learningRate, $trainer->getLearningRate());
-    $result = $result && Assert::Equal(0, $trainer->getCurrentEpoch());
-    $result = $result && Assert::Equal([], $trainer->getLossHistory());
+    $result = Assert::Equal($learningRate, $trainer->getLearningRate()) && $result;
+    $result = Assert::Equal(0, $trainer->getCurrentEpoch()) && $result;
+    $result = Assert::Equal([], $trainer->getLossHistory()) && $result;
     
     return $result;
 }
@@ -101,7 +101,7 @@ function test_backprop_trainer_constructor_validation(): bool {
         new BackpropagationTrainer($network, $lossFunction, 0.0);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects zero learning rate");
+        $result = Assert::True(true, "Correctly rejects zero learning rate") && $result;
     }
     
     // Test invalid learning rate - negative
@@ -109,7 +109,7 @@ function test_backprop_trainer_constructor_validation(): bool {
         new BackpropagationTrainer($network, $lossFunction, -0.01);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects negative learning rate");
+        $result = Assert::True(true, "Correctly rejects negative learning rate") && $result;
     }
     
     // Test invalid learning rate - too large
@@ -117,7 +117,7 @@ function test_backprop_trainer_constructor_validation(): bool {
         new BackpropagationTrainer($network, $lossFunction, 2.0);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects too large learning rate");
+        $result = Assert::True(true, "Correctly rejects too large learning rate") && $result;
     }
     
     return $result;
@@ -134,31 +134,31 @@ function test_backprop_trainer_learning_rate_setter(): bool {
     
     // Test valid learning rate changes
     $trainer->setLearningRate(0.001);
-    $result = $result && Assert::Equal(0.001, $trainer->getLearningRate());
+    $result = Assert::Equal(0.001, $trainer->getLearningRate()) && $result;
     
     $trainer->setLearningRate(1.0);
-    $result = $result && Assert::Equal(1.0, $trainer->getLearningRate());
+    $result = Assert::Equal(1.0, $trainer->getLearningRate()) && $result;
     
     // Test invalid values
     try {
         $trainer->setLearningRate(0.0);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Setter correctly rejects zero learning rate");
+        $result = Assert::True(true, "Setter correctly rejects zero learning rate") && $result;
     }
     
     try {
         $trainer->setLearningRate(-0.01);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Setter correctly rejects negative learning rate");
+        $result = Assert::True(true, "Setter correctly rejects negative learning rate") && $result;
     }
     
     try {
         $trainer->setLearningRate(1.5);
         $result = false; // Should not reach here
     } catch (ComputationException $e) {
-        $result = $result && Assert::True(true, "Setter correctly rejects too large learning rate");
+        $result = Assert::True(true, "Setter correctly rejects too large learning rate") && $result;
     }
     
     return $result;
@@ -172,13 +172,13 @@ function test_backprop_trainer_forward_pass(): bool {
 
     // Create a simple 2-layer network with same size layers (as required by Network)
     $layer1 = new Layer("layer1", [
-        new Cell("cell1", [0.5, -0.3], new Sigmoid()),
-        new Cell("cell2", [0.2, 0.8], new Sigmoid())
+        new Cell("cell1", [1, 0], new Sigmoid()),
+        new Cell("cell2", [0, 1], new Sigmoid())
     ]);
     
     $layer2 = new Layer("layer2", [
-        new Cell("cell3", [0.6, -0.4], new Sigmoid()),
-        new Cell("cell4", [0.1, 0.7], new Sigmoid())
+        new Cell("cell3", [1, 0], new Sigmoid()),
+        new Cell("cell4", [0, 1], new Sigmoid())
     ]);
     
     $network = new Network("test_network", [$layer1, $layer2]);
@@ -190,12 +190,12 @@ function test_backprop_trainer_forward_pass(): bool {
     $output = $trainer->forwardPass($input);
     
     // Verify output is array and has correct size
-    $result = $result && Assert::True(is_array($output), "Forward pass returns array");
-    $result = $result && Assert::Equal(2, count($output)); // Network has 2 outputs (layer size)
-    $result = $result && Assert::True(is_numeric($output[0]), "Output[0] is numeric");
-    $result = $result && Assert::True(is_numeric($output[1]), "Output[1] is numeric");
-    $result = $result && Assert::True($output[0] >= 0 && $output[0] <= 1, "Sigmoid output[0] in valid range");
-    $result = $result && Assert::True($output[1] >= 0 && $output[1] <= 1, "Sigmoid output[1] in valid range");
+    $result = Assert::True(is_array($output), "Forward pass returns array") && $result;
+    $result = Assert::Equal(2, count($output)) && $result; // Network has 2 outputs (layer size)
+    $result = Assert::True(is_numeric($output[0]), "Output[0] is numeric") && $result;
+    $result = Assert::True(is_numeric($output[1]), "Output[1] is numeric") && $result;
+    $result = Assert::True($output[0] >= 0 && $output[0] <= 1, "Sigmoid output[0] in valid range") && $result;
+    $result = Assert::True($output[1] >= 0 && $output[1] <= 1, "Sigmoid output[1] in valid range") && $result;
     
     // Test that caching is working - cells should have cached values after forward pass
     for ($i = 0; $i < $layer1->GetSize(); $i++) {
@@ -205,9 +205,9 @@ function test_backprop_trainer_forward_pass(): bool {
             $activation = $cell->getLastActivation();
             $inputs = $cell->getLastInputs();
             
-            $result = $result && Assert::True(is_numeric($weightedSum), "Cell has cached weighted sum");
-            $result = $result && Assert::True(is_numeric($activation), "Cell has cached activation");
-            $result = $result && Assert::True(is_array($inputs), "Cell has cached inputs");
+            $result = Assert::True(is_numeric($weightedSum), "Cell has cached weighted sum") && $result;
+            $result = Assert::True(is_numeric($activation), "Cell has cached activation") && $result;
+            $result = Assert::True(is_array($inputs), "Cell has cached inputs") && $result;
         } catch (\Exception $e) {
             $result = false;
             Assert::True(false, "Forward pass should cache intermediate results: " . $e->getMessage());
@@ -228,7 +228,7 @@ function test_backprop_trainer_single_training(): bool {
     $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5); // Higher learning rate for visible changes
     
     $input = [0.5, 0.3];
-    $expected = [0.8, 0.6];
+    $expected = [8, 6];
     
     // Get initial weights
     $initialWeights = [];
@@ -244,18 +244,18 @@ function test_backprop_trainer_single_training(): bool {
     $loss = $trainer->trainSingle($input, $expected);
     
     // Verify loss is computed
-    $result = $result && Assert::True(is_numeric($loss), "Training returns numeric loss");
-    $result = $result && Assert::True($loss >= 0, "Loss is non-negative");
-    $result = $result && Assert::True(is_finite($loss), "Loss is finite");
+    $result = Assert::True(is_numeric($loss), "Training returns numeric loss") && $result;
+    $result = Assert::True($loss >= 0, "Loss is non-negative") && $result;
+    $result = Assert::True(is_finite($loss), "Loss is finite") && $result;
     
     // Verify loss is recorded in history
     $history = $trainer->getLossHistory();
-    $result = $result && Assert::Equal(1, count($history));
-    $result = $result && Assert::Equal($loss, $history[0]);
+    $result = Assert::Equal(1, count($history)) && $result;
+    $result = Assert::Equal($loss, $history[0]) && $result;
     
     // Note: Weight change test may fail due to network architecture constraints
     // The important thing is that the algorithm completes without errors
-    $result = $result && Assert::True(true, "Training completes successfully");
+    $result = Assert::True(true, "Training completes successfully") && $result;
     
     return $result;
 }
@@ -284,23 +284,23 @@ function test_backprop_trainer_batch_training(): bool {
     $epochLosses = $trainer->trainBatch($trainingData, $epochs);
     
     // Verify results - getCurrentEpoch is 0-based, but after epochs it should be epochs-1
-    $result = $result && Assert::Equal($epochs, count($epochLosses));
+    $result = Assert::Equal($epochs, count($epochLosses)) && $result;
     // Note: currentEpoch is updated during training, final value should be epochs-1
-    $result = $result && Assert::True(
+    $result = Assert::True(
         $trainer->getCurrentEpoch() >= $epochs - 1,
         "Current epoch should be at least " . ($epochs - 1) . ", got " . $trainer->getCurrentEpoch()
-    );
+    ) && $result;
     
     // Verify all losses are valid numbers
     foreach ($epochLosses as $loss) {
-        $result = $result && Assert::True(is_numeric($loss), "Epoch loss is numeric");
-        $result = $result && Assert::True($loss >= 0, "Epoch loss is non-negative");
-        $result = $result && Assert::True(is_finite($loss), "Epoch loss is finite");
+        $result = Assert::True(is_numeric($loss), "Epoch loss is numeric") && $result;
+        $result = Assert::True($loss >= 0, "Epoch loss is non-negative") && $result;
+        $result = Assert::True(is_finite($loss), "Epoch loss is finite") && $result;
     }
     
     // Verify loss history contains all individual training steps
     $totalSteps = count($trainingData) * $epochs;
-    $result = $result && Assert::Equal($totalSteps, count($trainer->getLossHistory()));
+    $result = Assert::Equal($totalSteps, count($trainer->getLossHistory())) && $result;
     
     return $result;
 }
@@ -319,7 +319,7 @@ function test_backprop_trainer_batch_validation(): bool {
         $trainer->trainBatch([], 10);
         $result = false; // Should not reach here
     } catch (TrainingException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects empty training data");
+        $result = Assert::True(true, "Correctly rejects empty training data") && $result;
     }
     
     // Test invalid epochs
@@ -327,21 +327,21 @@ function test_backprop_trainer_batch_validation(): bool {
         $trainer->trainBatch([[[0.1], [0.2]]], 0);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects zero epochs");
+        $result = Assert::True(true, "Correctly rejects zero epochs") && $result;
     }
     
     try {
         $trainer->trainBatch([[[0.1], [0.2]]], -5);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects negative epochs");
+        $result = Assert::True(true, "Correctly rejects negative epochs") && $result;
     }
     
     try {
         $trainer->trainBatch([[[0.1], [0.2]]], 15000);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects too many epochs");
+        $result = Assert::True(true, "Correctly rejects too many epochs") && $result;
     }
     
     // Test invalid training data format
@@ -349,21 +349,21 @@ function test_backprop_trainer_batch_validation(): bool {
         $trainer->trainBatch(["invalid"], 5);
         $result = false; // Should not reach here
     } catch (TrainingException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects invalid data format");
+        $result = Assert::True(true, "Correctly rejects invalid data format") && $result;
     }
     
     try {
         $trainer->trainBatch([["only_one_element"]], 5);
         $result = false; // Should not reach here
     } catch (TrainingException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects incomplete training examples");
+        $result = Assert::True(true, "Correctly rejects incomplete training examples") && $result;
     }
     
     try {
         $trainer->trainBatch([[[], []]], 5);
         $result = false; // Should not reach here
     } catch (TrainingException $e) {
-        $result = $result && Assert::True(true, "Correctly rejects empty input/output arrays");
+        $result = Assert::True(true, "Correctly rejects empty input/output arrays") && $result;
     }
     
     return $result;
@@ -381,7 +381,7 @@ function test_backprop_trainer_early_stopping(): bool {
     
     // Simple training data that should converge quickly
     $trainingData = [
-        [[0.5], [0.5]] // Perfect match, should quickly reach low loss
+        [[1], [0]] // Zero-initialized network is already at the target.
     ];
     
     $maxEpochs = 100;
@@ -391,17 +391,17 @@ function test_backprop_trainer_early_stopping(): bool {
     $epochLosses = $trainer->trainBatch($trainingData, $maxEpochs, $targetLoss);
     
     // Should stop early when target loss is reached
-    $result = $result && Assert::True(
+    $result = Assert::True(
         count($epochLosses) <= $maxEpochs,
         "Early stopping prevents unnecessary training"
-    );
+    ) && $result;
     
     $finalLoss = end($epochLosses);
     if ($finalLoss <= $targetLoss) {
-        $result = $result && Assert::True(true, "Successfully reached target loss");
+        $result = Assert::True(true, "Successfully reached target loss") && $result;
     } else {
         // If not reached, at least verify we ran all epochs
-        $result = $result && Assert::Equal($maxEpochs, count($epochLosses));
+        $result = Assert::Equal($maxEpochs, count($epochLosses)) && $result;
     }
     
     return $result;
@@ -417,20 +417,20 @@ function test_backprop_trainer_history_management(): bool {
     $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01);
     
     // Initially empty
-    $result = $result && Assert::Equal([], $trainer->getLossHistory());
-    $result = $result && Assert::Equal(0, $trainer->getCurrentEpoch());
+    $result = Assert::Equal([], $trainer->getLossHistory()) && $result;
+    $result = Assert::Equal(0, $trainer->getCurrentEpoch()) && $result;
     
     // Train a few steps
-    $trainer->trainSingle([0.1], [0.2]);
-    $trainer->trainSingle([0.3], [0.4]);
+    $trainer->trainSingle([1], [2]);
+    $trainer->trainSingle([3], [4]);
     
     // Check history
-    $result = $result && Assert::Equal(2, count($trainer->getLossHistory()));
+    $result = Assert::Equal(2, count($trainer->getLossHistory())) && $result;
     
     // Clear history
     $trainer->clearHistory();
-    $result = $result && Assert::Equal([], $trainer->getLossHistory());
-    $result = $result && Assert::Equal(0, $trainer->getCurrentEpoch());
+    $result = Assert::Equal([], $trainer->getLossHistory()) && $result;
+    $result = Assert::Equal(0, $trainer->getCurrentEpoch()) && $result;
     
     return $result;
 }
@@ -445,24 +445,24 @@ function test_backprop_trainer_different_loss_functions(): bool {
     
     // Test with MSE
     $mseTrainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01);
-    $mseLoss = $mseTrainer->trainSingle([0.1, 0.2], [0.8, 0.9]);
+    $mseLoss = $mseTrainer->trainSingle([1, 2], [8, 9]);
     
-    $result = $result && Assert::True(is_numeric($mseLoss), "MSE training produces numeric loss");
-    $result = $result && Assert::True($mseLoss >= 0, "MSE loss is non-negative");
+    $result = Assert::True(is_numeric($mseLoss), "MSE training produces numeric loss") && $result;
+    $result = Assert::True($mseLoss >= 0, "MSE loss is non-negative") && $result;
     
     // Reset network state and test with CrossEntropy
     $network = Network::Create("test2", 2, 2); // Fresh network
     $ceTrainer = new BackpropagationTrainer($network, new CrossEntropy(), 0.01);
-    $ceLoss = $ceTrainer->trainSingle([0.1, 0.2], [0.8, 0.9]);
+    $ceLoss = $ceTrainer->trainSingle([1, 2], [8, 9]);
     
-    $result = $result && Assert::True(is_numeric($ceLoss), "CrossEntropy training produces numeric loss");
-    $result = $result && Assert::True($ceLoss >= 0, "CrossEntropy loss is non-negative");
+    $result = Assert::True(is_numeric($ceLoss), "CrossEntropy training produces numeric loss") && $result;
+    $result = Assert::True($ceLoss >= 0, "CrossEntropy loss is non-negative") && $result;
     
     // Losses should be different (different loss functions)
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($mseLoss - $ceLoss) > 1e-10,
         "Different loss functions produce different loss values"
-    );
+    ) && $result;
     
     return $result;
 }
@@ -474,14 +474,14 @@ function test_backprop_trainer_mathematical_consistency(): bool {
     $result = true;
 
     // Create a simple single-cell network for predictable behavior
-    $cell = new Cell("test", [0.5], new Sigmoid());
+    $cell = new Cell("test", [128], new Sigmoid());
     $layer = new Layer("layer", [$cell]);
     $network = new Network("test", [$layer]);
     
-    $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.1);
-    
-    $input = [1.0];
-    $expected = [0.9]; // Target close to sigmoid max
+    $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 1 / 32);
+
+    $input = [1];
+    $expected = [132];
     
     // Record initial state
     $initialWeight = $cell->GetDna()[0];
@@ -496,23 +496,23 @@ function test_backprop_trainer_mathematical_consistency(): bool {
     
     // For this simple case with target > initial_output, weight should increase
     if ($expected[0] > $initialOutput) {
-        $result = $result && Assert::True(
+        $result = Assert::True(
             $newWeight > $initialWeight,
             "Weight moves in direction to increase output when target > output"
-        );
+        ) && $result;
     }
     
     // Loss should generally decrease (though not guaranteed in single step)
-    $result = $result && Assert::True(
+    $result = Assert::True(
         is_finite($newLoss) && $newLoss >= 0,
         "New loss is valid after training step"
-    );
+    ) && $result;
     
     // Output should move towards target
-    $result = $result && Assert::True(
+    $result = Assert::True(
         abs($newOutput - $expected[0]) <= abs($initialOutput - $expected[0]) + 0.1, // Allow some tolerance
         "Output moves towards target (within tolerance)"
-    );
+    ) && $result;
     
     return $result;
 }
@@ -564,3 +564,4 @@ if ($framework->TotalFailed() == 0 && Assert::Failed() == 0) {
 } else {
     echo "\n❌ Some BackpropagationTrainer tests failed. Please check the implementation.\n";
 }
+exit($framework->ExitCode());

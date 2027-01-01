@@ -10,7 +10,7 @@ final readonly class HashingEncoder implements TextEncoder
 {
     private const FORMAT = [
         'type' => 'hashing',
-        'version' => 'byte-ngram-v1',
+        'version' => 'byte-ngram-v2',
         'unit' => 'byte',
         'hash' => 'crc32-low-bits',
     ];
@@ -48,7 +48,7 @@ final readonly class HashingEncoder implements TextEncoder
             }
             $norm = sqrt($squares);
             foreach ($counts as $index => $count) {
-                $counts[$index] = $count / $norm;
+                $counts[$index] = \mc\byte(\mc\MAX_WEIGHT * $count / $norm);
             }
         }
         return new SparseVector($this->dimension, $counts);

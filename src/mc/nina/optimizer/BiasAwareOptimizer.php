@@ -7,5 +7,5 @@ use mc\nina\Cell;
 
 interface BiasAwareOptimizer extends Optimizer
 {
-    public function updateWithBias(Cell $cell, array $gradients, float $biasGradient, float $learningRate): void;
+    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void;
 }

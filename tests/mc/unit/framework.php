@@ -8,14 +8,13 @@ class Framework {
      * @var array<Test>
      */
     private array $tests = [];
-    /**
-     * Total tests passed;
-     * @var int
-     */
-    private $passed = 0;
+    private bool $unknownTest = false;
 
     public function Reset() {
-        $this->passed = 0;
+        $this->unknownTest = false;
+        foreach ($this->tests as $test) {
+            $test->Reset();
+        }
         Assert::Reset();
     }
 
@@ -25,16 +24,15 @@ class Framework {
 
     public function RunTest($testName): void {
         if(empty($this->tests[$testName])){
+            $this->unknownTest = true;
             echo "[WARN] test {$testName} was not found." . PHP_EOL;
             return;
         }
         $this->tests[$testName]->Run();
-        if($this->tests[$testName]->IsInvoked() && $this->tests[$testName]->IsPassed()) {
-            ++ $this->passed;
-        }
     }
 
     public function Run(): void {
+        $this->Reset();
         foreach($this->tests as $testName => $test){
             $this->RunTest($testName);
         }
@@ -45,11 +43,15 @@ class Framework {
     }
 
     public function TotalPassed(): int {
-        return $this->passed;
+        return count(array_filter($this->tests, static fn(Test $test) => $test->IsPassed()));
     }
 
     public function TotalFailed(): int {
         return $this->TotalTests() - $this->TotalPassed();
+    }
+
+    public function ExitCode(): int {
+        return $this->tests && !$this->unknownTest && $this->TotalFailed() === 0 && Assert::Failed() === 0 ? 0 : 1;
     }
 
     public function PrintInfo(): void {

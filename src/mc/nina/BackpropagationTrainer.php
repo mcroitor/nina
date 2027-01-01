@@ -21,9 +21,13 @@ use mc\nina\loss\LossFunction;
 use mc\nina\activation\Softmax;
 use mc\nina\loss\CrossEntropy;
 use mc\nina\loss\MeanSquaredError;
+use mc\nina\vector\SparseVector;
 use mc\nina\optimizer\Optimizer;
 use mc\nina\optimizer\BiasAwareOptimizer;
 use mc\nina\optimizer\SGD;
+use function mc\byte;
+use function mc\rounded_div;
+use function mc\signed_byte;
 use mc\nina\schedule\LearningRateSchedule;
 use mc\nina\schedule\ConstantSchedule;
 
@@ -64,8 +68,8 @@ use mc\nina\schedule\ConstantSchedule;
  * - Hidden layers: δ[l] = (W[l+1]^T × δ[l+1]) ⊙ σ'(z[l])
  * 
  * ### Weight Update Rule
- * W[l] = W[l] - α × ∇W[l]
- * Where α is the learning rate
+ * Plain SGD: clamp(W + round(-α × signed_byte(gradient)), 0, 255).
+ * The chain rule uses integer slope approximations and byte gradients.
  * 
  * @package mc\nina
  * @author Mihail Croitor
@@ -74,13 +78,13 @@ use mc\nina\schedule\ConstantSchedule;
  * 
  * @example Basic training setup:
  * ```php
- * $network = Network::Create("classifier", 3, 10);
+ * $network = new Network('demo', [new Layer('output', [new Cell('x', [2, 3], null, 1)])]);
  * $lossFunction = new MeanSquaredError();
- * $trainer = new BackpropagationTrainer($network, $lossFunction, 0.01);
+ * $trainer = new BackpropagationTrainer($network, $lossFunction, 0.25);
  * 
  * // Train on single example
- * $input = [0.1, 0.5, 0.9];
- * $expected = [0.0, 1.0, 0.0];
+ * $input = [1, 0];
+ * $expected = [5];
  * $trainer->trainSingle($input, $expected);
  * 
  * // Get updated network
@@ -92,9 +96,9 @@ use mc\nina\schedule\ConstantSchedule;
  * $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01);
  * 
  * $trainingData = [
- *     [[0.1, 0.2], [0.9]],
- *     [[0.8, 0.3], [0.1]],
- *     [[0.5, 0.7], [0.6]]
+ *     [[1, 2], [9]],
+ *     [[8, 3], [1]],
+ *     [[5, 7], [6]]
  * ];
  * 
  * $losses = $trainer->trainBatch($trainingData, 100); // 100 epochs
@@ -111,6 +115,7 @@ class BackpropagationTrainer
 
     /** Only a complete forward pass can supply inputs for a weight update. */
     private bool $forwardCacheValid = false;
+    private array $cacheRevisions = [];
     private array $lastPrediction = [];
     private bool $fusedOutput = false;
     
@@ -146,7 +151,7 @@ class BackpropagationTrainer
     
     /**
      * Training loss history
-     * @var array<float>
+     * @var array<int>
      */
     private array $lossHistory = [];
     
@@ -173,12 +178,12 @@ class BackpropagationTrainer
      * 
      * @param Network $network Neural network to train
      * @param LossFunction $lossFunction Loss function for computing gradients
-     * @param float $learningRate Learning rate for gradient descent (0.0001-1.0)
+     * @param float $learningRate Learning rate in (0, 1]
      * @param Optimizer|null $optimizer Weight optimizer (defaults to SGD)
      * @param LearningRateSchedule|null $lrSchedule Learning rate schedule (defaults to ConstantSchedule)
      * 
-     * @throws ValidationException If parameters are invalid
-     * @throws TrainingException If network or loss function setup fails
+     * @throws ValidationException If the rate is non-finite
+     * @throws ComputationException If the rate is outside (0, 1]
      * 
      * @example
      * ```php
@@ -197,54 +202,9 @@ class BackpropagationTrainer
         ?Optimizer $optimizer = null,
         ?LearningRateSchedule $lrSchedule = null
     ) {
-        // Validate network
-        if (!($network instanceof Network)) {
-            throw ValidationException::invalidValue(
-                'network',
-                $network,
-                'Network instance',
-                "got " . gettype($network)
-            );
-        }
-        
-        // Validate loss function
-        if (!($lossFunction instanceof LossFunction)) {
-            throw ValidationException::invalidValue(
-                'lossFunction',
-                $lossFunction,
-                'LossFunction instance',
-                "got " . gettype($lossFunction)
-            );
-        }
-        
-        // Validate learning rate
-        if (!is_numeric($learningRate) || !is_finite($learningRate)) {
-            throw ValidationException::invalidValue(
-                'learningRate',
-                $learningRate,
-                'finite numeric value',
-                "got " . gettype($learningRate)
-            );
-        }
-        
-        if ($learningRate <= 0.0) {
-            throw ComputationException::invalidNumericalValue(
-                $learningRate,
-                'learning rate must be positive'
-            );
-        }
-        
-        if ($learningRate > 1.0) {
-            throw ComputationException::invalidNumericalValue(
-                $learningRate,
-                'learning rate too large (should be ≤ 1.0)'
-            );
-        }
-        
         $this->network = $network;
         $this->lossFunction = $lossFunction;
-        $this->initialLearningRate = $learningRate;
-        $this->learningRate = $learningRate;
+        $this->assignLearningRate($learningRate);
         $this->optimizer = $optimizer ?? new SGD();
         $this->lrSchedule = $lrSchedule ?? new ConstantSchedule();
         $this->lossHistory = [];
@@ -313,7 +273,7 @@ class BackpropagationTrainer
     /**
      * Sets a new learning rate
      * 
-     * @param float $learningRate New learning rate (0.0001-1.0)
+     * @param float $learningRate New base rate in (0, 1] for updates and schedules
      * 
      * @throws ComputationException If learning rate is invalid
      * 
@@ -324,7 +284,12 @@ class BackpropagationTrainer
      */
     public function setLearningRate(float $learningRate): void
     {
-        if (!is_numeric($learningRate) || !is_finite($learningRate)) {
+        $this->assignLearningRate($learningRate);
+    }
+
+    private function assignLearningRate(float $learningRate): void
+    {
+        if (!is_finite($learningRate)) {
             throw ValidationException::invalidValue(
                 'learningRate',
                 $learningRate,
@@ -348,6 +313,7 @@ class BackpropagationTrainer
         }
         
         $this->learningRate = $learningRate;
+        $this->initialLearningRate = $learningRate;
     }
 
     /**
@@ -478,89 +444,33 @@ class BackpropagationTrainer
     /**
      * Applies gradient clipping to weight gradients array
      * 
-     * @param array<float> &$gradients
+     * @param array<int> &$gradients
      */
-    private function applyGradientClipping(array &$gradients, ?float &$db = null): void
+    private function applyGradientClipping(array &$gradients, int &$db): void
     {
-        if ($db !== null && !is_finite($db)) {
-            throw ComputationException::invalidNumericalValue($db, 'bias gradient');
-        }
-        if ($this->clipValue !== null && $this->clipValue > 0.0) {
-            $c = $this->clipValue;
-            if ($db !== null) {
-                $db = max(-$c, min($c, $db));
-            }
-            for ($i = 0; $i < count($gradients); $i++) {
-                if ($gradients[$i] > $c) {
-                    $gradients[$i] = $c;
-                } elseif ($gradients[$i] < -$c) {
-                    $gradients[$i] = -$c;
-                }
-            }
-        }
-
-        if ($this->clipNorm !== null && $this->clipNorm > 0.0) {
-            $sumSq = 0.0;
-            foreach ($gradients as $g) {
-                $sumSq += $g * $g;
-            }
-            if ($db !== null) {
-                $sumSq += $db * $db;
-            }
-            // Preserve ordinary rounding; rescale when squaring loses the magnitude.
-            if (!is_finite($sumSq) || $sumSq < PHP_FLOAT_MIN) {
-                $max = abs($db ?? 0.0);
-                foreach ($gradients as $g) {
-                    if (!is_finite($g)) {
-                        throw ComputationException::invalidNumericalValue($g, 'weight gradient');
-                    }
-                    $max = max($max, abs($g));
-                }
-                if ($max === 0.0) {
-                    return;
-                }
-                $sumSq = (($db ?? 0.0) / $max) ** 2;
-                foreach ($gradients as $g) {
-                    $sumSq += ($g / $max) ** 2;
-                }
-                $limit = $this->clipNorm / sqrt($sumSq);
-                $norm = $max;
-            } else {
-                $limit = $this->clipNorm;
-                $norm = sqrt($sumSq);
-            }
-            if ($norm > $limit) {
-                $scale = $limit / $norm;
-                // A subnormal ratio can lose significant bits or round to zero.
-                $normalizeFirst = $scale < PHP_FLOAT_MIN;
-                if ($db !== null) {
-                    $db = $normalizeFirst ? ($db / $norm) * $limit : $db * $scale;
-                }
-                for ($i = 0; $i < count($gradients); $i++) {
-                    $gradients[$i] = $normalizeFirst
-                        ? ($gradients[$i] / $norm) * $limit
-                        : $gradients[$i] * $scale;
-                }
-            }
-        }
-    }
-
-    /** Average one dense gradient row before clipping the batch. */
-    private static function averageGradients(array &$row, int $batchCount): void
-    {
-        if ($batchCount === 1) {
+        if ($this->clipValue === null && $this->clipNorm === null) {
             return;
         }
-        $size = count($row);
-        for ($i = 0; $i < $size; ++$i) {
-            $row[$i] /= $batchCount;
+        $limit = (int) min(128, $this->clipValue ?? 128);
+        $db = max(-$limit, min($limit, signed_byte($db)));
+        $sumSq = $db ** 2;
+        foreach ($gradients as $i => $g) {
+            $g = max(-$limit, min($limit, signed_byte($g)));
+            $gradients[$i] = $g;
+            $sumSq += $g * $g;
         }
+        $norm = max(1, (int) ceil(sqrt($sumSq)));
+        $bound = (int) min($norm, $this->clipNorm ?? $norm);
+        foreach ($gradients as $i => $g) {
+            $gradients[$i] = byte(intdiv($g * $bound, $norm));
+        }
+        $db = byte(intdiv($db * $bound, $norm));
     }
 
     /**
      * Returns the training loss history
      * 
-     * @return array<float> Array of loss values from each training step
+     * @return array<int> Array of loss values from each training step
      * 
      * @example
      * ```php
@@ -620,14 +530,20 @@ class BackpropagationTrainer
      * 
      * @example
      * ```php
-     * $input = [0.1, 0.5, 0.8];
+     * $input = [1, 5, 8];
      * $output = $trainer->forwardPass($input);
      * // Network state is now cached for backward pass
      * ```
      */
     public function forwardPass(array $input): array
     {
+        return $this->forwardForTraining($input);
+    }
+
+    private function forwardForTraining(array|SparseVector $input): array
+    {
         $this->forwardCacheValid = false;
+        $this->cacheRevisions = [];
         try {
             if (empty($input)) {
                 throw ValidationException::invalidValue('input', 'empty array', 'non-empty array');
@@ -650,15 +566,26 @@ class BackpropagationTrainer
                     throw NetworkException::invalidArchitecture("layer {$layerIndex} has no cells");
                 }
                 
-                // Adjust input size to match layer's cell weight dimension
-                $expectedSize = $layer->GetCell(0)->GetSize();
-                if (count($currentInput) < $expectedSize) {
-                    $currentInput = array_pad($currentInput, $expectedSize, 0.0);
-                } elseif (count($currentInput) > $expectedSize) {
-                    $currentInput = array_slice($currentInput, 0, $expectedSize);
+                // Only external dense inputs need resizing. Network checks adjacent layers.
+                if ($currentInput instanceof SparseVector) {
+                    $currentInput = Cell::forwardSparseForTraining($layer, $currentInput);
+                    continue;
+                }
+                if ($layerIndex === 0) {
+                    $expectedSize = $layer->GetCell(0)->GetSize();
+                    if (count($currentInput) < $expectedSize) {
+                        $currentInput = array_pad($currentInput, $expectedSize, 0);
+                    } elseif (count($currentInput) > $expectedSize) {
+                        $currentInput = array_slice($currentInput, 0, $expectedSize);
+                    }
                 }
                 
                 $currentInput = $layer->forwardPassForTraining($currentInput, $layerIndex);
+                if (is_array($input)) {
+                    foreach ($layer->cellsInOrder() as $cell) {
+                        $this->cacheRevisions[] = $cell->cacheRevision();
+                    }
+                }
             }
             
             $this->lastPrediction = $currentInput;
@@ -671,7 +598,7 @@ class BackpropagationTrainer
                     }
                 }
             }
-            $this->forwardCacheValid = true;
+            $this->forwardCacheValid = is_array($input);
             return $currentInput;
         } catch (\Throwable $e) {
             // Only a failed pass can leave a mix of old and new cell caches.
@@ -727,21 +654,12 @@ class BackpropagationTrainer
             );
         }
 
-        if (!$this->forwardCacheValid) {
-            throw NetworkException::incompatibleOperation(
-                'backward pass',
-                'A successful forwardPass() is required before updating weights.'
-            );
+        $this->requireFreshCache('backward pass');
+        if ($predicted !== $this->lastPrediction) {
+            throw NetworkException::incompatibleOperation('backward pass', 'Prediction differs from cache');
         }
 
         $this->checkOptimizer();
-        // A manually edited or cleared hidden cell must fail before the first output update.
-        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
-            $cachedLayer = $this->network->GetLayer($l);
-            for ($c = 0; $c < $cachedLayer->GetSize(); ++$c) {
-                $cachedLayer->GetCell($c)->getLastActivation();
-            }
-        }
         try {
             // Get network layers (we'll process them in reverse order)
             $numLayers = $this->network->GetNrLayers();
@@ -799,9 +717,9 @@ class BackpropagationTrainer
                         // Compute weight gradients: gradient = local_gradient * input
                         $weightGradients = [];
                         foreach ($cellInputs as $input) {
-                            $weightGradients[] = $localGradient * $input;
+                            $weightGradients[] = byte($localGradient * $input);
                         }
-                        $db = $cell->getBias() === null ? null : $localGradient;
+                        $db = $localGradient;
                         $this->applyGradientClipping($weightGradients, $db);
                         
                         // For hidden layers, compute gradients for previous layer BEFORE updating weights
@@ -810,16 +728,13 @@ class BackpropagationTrainer
                             
                             // Initialize next gradient array if needed
                             if ($nextGradient === null) {
-                                $nextGradient = array_fill(0, count($cellWeights), 0.0);
+                                $nextGradient = array_fill(0, count($cellWeights), 0);
                             }
                             
                             // Accumulate gradients for previous layer
                             // gradient[i] += weight[i] * local_gradient
                             for ($i = 0; $i < count($cellWeights); $i++) {
-                                if (!isset($nextGradient[$i])) {
-                                    $nextGradient[$i] = 0.0;
-                                }
-                                $nextGradient[$i] += $cellWeights[$i] * $localGradient;
+                                $nextGradient[$i] = byte($nextGradient[$i] + $cellWeights[$i] * $localGradient);
                             }
                             unset($cellWeights); // The optimizer can now update the weights in place.
                         }
@@ -858,7 +773,7 @@ class BackpropagationTrainer
      * @param array $input Input vector
      * @param array $expected Expected output vector
      * 
-     * @return array<int, array<int, array<float>>> Gradients indexed by [layerIndex][cellIndex]
+     * @return array<int, array<int, array<int>>> Gradients indexed by [layerIndex][cellIndex]
      */
     public function computeGradients(array $input, array $expected): array
     {
@@ -870,6 +785,104 @@ class BackpropagationTrainer
         $weights = $biases = [];
         $this->writeGradientsFromCache($this->forwardPass($input), $expected, $weights, $biases, false);
         return compact('weights', 'biases');
+    }
+
+    private function checkSparseOptimizer(): void
+    {
+        $o = $this->optimizer;
+        $reason = match (true) {
+            $o::class !== SGD::class => 'expected built-in SGD, got ' . $o::class,
+            $o->getMomentum() !== 0.0 => 'momentum must be zero',
+            $o->isNesterov() => 'Nesterov must be disabled',
+            $o->getL1() !== 0.0 => 'L1 must be zero',
+            $o->getWeightDecay() !== 0.0 => 'L2 weight decay must be zero',
+            default => null,
+        };
+        if ($reason !== null) {
+            throw TrainingException::invalidTrainingData(
+                "Sparse training: $reason. Convert inputs with toDense() and use trainBatch()."
+            );
+        }
+    }
+
+    private function validateTrainingData(array $data, bool $sparse): void
+    {
+        if ($sparse) {
+            $this->forwardCacheValid = false;
+            $this->clearNetworkCache();
+        }
+        $dimension = $this->network->GetLayer(0)->GetCell(0)->GetSize();
+        $width = $this->network->GetLayer($this->network->GetNrLayers() - 1)->GetSize();
+        foreach ($data as $index => $pair) {
+            if (!is_array($pair) || !array_is_list($pair) || count($pair) !== 2
+                || !is_array($pair[1]) || !array_is_list($pair[1]) || count($pair[1]) !== $width) {
+                throw TrainingException::invalidTrainingData("Expected [input, target] with $width outputs at $index");
+            }
+            [$input, $targets] = $pair;
+            if ($sparse) {
+                if (!$input instanceof SparseVector || $input->dimension() !== $dimension) {
+                    throw TrainingException::invalidTrainingData("Expected sparse input of width $dimension at $index");
+                }
+            } else {
+                if (!is_array($input) || !array_is_list($input) || count($input) !== $dimension) {
+                    throw TrainingException::invalidTrainingData("Expected dense input of width $dimension at $index");
+                }
+                foreach ($input as $i => $value) {
+                    if (!is_numeric($value) || !is_finite((float) $value)) {
+                        throw TrainingException::invalidTrainingData("Invalid input at example $index, index $i");
+                    }
+                }
+            }
+            foreach ($targets as $i => $target) {
+                if (!\mc\is_byte($target)) {
+                    throw TrainingException::invalidTrainingData("Invalid target at example $index, index $i");
+                }
+            }
+        }
+    }
+
+    /** First-layer rows are SparseVector instances; all other rows are dense. */
+    public function computeSparseParameterGradients(SparseVector $input, array $expected): array
+    {
+        $this->validateTrainingData([[$input, $expected]], true);
+        $weights = $biases = [];
+        try {
+            $predicted = $this->forwardForTraining($input);
+            $this->writeGradientsFromCache($predicted, $expected, $weights, $biases, false, $input);
+            foreach ($weights[0] as $i => $row) {
+                $weights[0][$i] = new SparseVector($input->dimension(), $row);
+            }
+            return compact('weights', 'biases');
+        } catch (\Throwable $e) {
+            $this->clearNetworkCache();
+            throw $e;
+        }
+    }
+
+    private function sparseSample(SparseVector $input, array $expected, array &$weights,
+        array &$biases, bool $accumulate): int
+    {
+        try {
+            $prediction = $this->forwardForTraining($input);
+            $loss = $this->fusedOutput ? $this->logitLoss($prediction, $expected)[0]
+                : $this->lossFunction->calculate($prediction, $expected);
+            $this->writeGradientsFromCache($prediction, $expected, $weights, $biases, $accumulate, $input);
+            return $loss;
+        } catch (\Throwable $e) {
+            $this->clearNetworkCache();
+            throw $e;
+        }
+    }
+
+    public function trainSparseSingle(SparseVector $input, array $expected): int
+    {
+        $this->checkSparseOptimizer();
+        $this->validateTrainingData([[$input, $expected]], true);
+        $weights = $biases = [];
+        $loss = $this->sparseSample($input, $expected, $weights, $biases, false);
+        $this->commitBatch($weights, $biases, 1, true, true);
+        $this->lossHistory[] = $loss;
+        return $loss;
     }
 
     private function checkOptimizer(): void
@@ -885,35 +898,38 @@ class BackpropagationTrainer
                 return;
             }
         }
-        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
-            $layer = $this->network->GetLayer($l);
-            for ($c = 0; $c < $layer->GetSize(); ++$c) {
-                if ($layer->GetCell($c)->getBias() !== null) {
-                    throw NetworkException::incompatibleOperation('bias', 'Optimizer must implement updateWithBias');
+        throw NetworkException::incompatibleOperation('bias', 'Optimizer must implement updateWithBias');
+    }
+
+    private function applyUpdate(Cell $cell, array $weights, int $bias): void
+    {
+        $this->optimizer->updateWithBias($cell, $weights, $bias, $this->learningRate);
+    }
+
+    private function requireFreshCache(string $operation): void
+    {
+        if (!$this->forwardCacheValid) {
+            throw NetworkException::incompatibleOperation($operation, 'A fresh forward pass is required');
+        }
+        $i = 0;
+        foreach ($this->network->layersInOrder() as $layer) {
+            foreach ($layer->cellsInOrder() as $cell) {
+                if ($cell->cacheRevision() !== ($this->cacheRevisions[$i++] ?? null)) {
+                    $this->forwardCacheValid = false;
+                    throw NetworkException::incompatibleOperation($operation, 'Forward cache was replaced or cleared');
+                }
+                // An overridden ForwardPass may have returned without caching inputs.
+                if ($cell::class !== Cell::class) {
+                    $cell->getLastActivation();
+                    $cell->getLastInputs();
                 }
             }
         }
     }
 
-    private function applyUpdate(Cell $cell, array $weights, ?float $bias): void
+    public function lossFromLastForward(array $expected): int
     {
-        foreach ($weights as $i => $value) {
-            if (!is_finite($value)) {
-                throw ComputationException::invalidNumericalValue($value, "weight gradient $i");
-            }
-        }
-        if ($bias === null) {
-            $this->optimizer->update($cell, $weights, $this->learningRate);
-        } else {
-            $this->optimizer->updateWithBias($cell, $weights, $bias, $this->learningRate);
-        }
-    }
-
-    public function lossFromLastForward(array $expected): float
-    {
-        if (!$this->forwardCacheValid) {
-            throw NetworkException::incompatibleOperation('loss', 'A fresh forward pass is required');
-        }
+        $this->requireFreshCache('loss');
         return $this->fusedOutput
             ? $this->logitLoss($this->lastPrediction, $expected)[0]
             : $this->lossFunction->calculate($this->lastPrediction, $expected);
@@ -925,8 +941,7 @@ class BackpropagationTrainer
         $logits = [];
         for ($i = 0; $i < $layer->GetSize(); ++$i) {
             $cell = $layer->GetCell($i);
-            if (!is_numeric($predicted[$i] ?? null) || !is_finite((float)$predicted[$i])
-                || (float)$predicted[$i] !== $this->lastPrediction[$i]
+            if (($predicted[$i] ?? null) !== $this->lastPrediction[$i]
                 || $cell->getLastActivation() !== $this->lastPrediction[$i]) {
                 throw NetworkException::incompatibleOperation('Softmax', 'Prediction differs from cache');
             }
@@ -948,18 +963,22 @@ class BackpropagationTrainer
             return $gradient;
         }
         $group = $deltas = [];
-        $dot = 0.0;
         for ($i = 0; $i < $layer->GetSize(); ++$i) {
             $cell = $layer->GetCell($i);
             if ($cell->GetActivationFunction()::class === Softmax::class) {
                 $group[$i] = $cell->getLastActivation();
-                $dot += $gradient[$i] * $group[$i];
             } else {
-                $deltas[$i] = $gradient[$i] * $cell->getActivationDerivative();
+                $deltas[$i] = byte($gradient[$i] * $cell->getActivationDerivative());
             }
         }
         foreach ($group as $i => $p) {
-            $deltas[$i] = $p * ($gradient[$i] - $dot);
+            $delta = 0;
+            if ($p !== 0) {
+                foreach ($group as $j => $q) {
+                    $delta = byte($delta + Softmax::coefficient($p, $q, $i === $j) * $gradient[$j]);
+                }
+            }
+            $deltas[$i] = $delta;
         }
         return $deltas;
     }
@@ -970,7 +989,8 @@ class BackpropagationTrainer
         array $expected,
         array &$gradients,
         array &$biases,
-        bool $accumulate
+        bool $accumulate,
+        ?SparseVector $sparse = null
     ): void {
         $numLayers = $this->network->GetNrLayers();
         if ($numLayers === 0) {
@@ -989,38 +1009,59 @@ class BackpropagationTrainer
             for ($cellIndex = 0; $cellIndex < $numCells; $cellIndex++) {
                 $cell = $layer->GetCell($cellIndex);
                 $localGradient = $deltas[$cellIndex];
+                $db = $localGradient;
+                if ($layerIndex === 0 && $sparse !== null) {
+                    $sample = [];
+                    foreach ($sparse->entries() as $i => $x) {
+                        $sample[$i] = byte($localGradient * $x);
+                    }
+                    if ($clip) {
+                        $this->applyGradientClipping($sample, $db);
+                    }
+                    if (!$accumulate) {
+                        $gradients[0][$cellIndex] = $sample;
+                        $biases[0][$cellIndex] = $db;
+                    } else {
+                        $row = &$gradients[0][$cellIndex];
+                        foreach ($sample as $i => $g) {
+                            $row[$i] = ($row[$i] ?? 0) + signed_byte($g);
+                        }
+                        unset($row);
+                        $biases[0][$cellIndex] += signed_byte($db);
+                    }
+                    continue;
+                }
                 $cellInputs = $cell->getLastInputs();
-                $db = $cell->getBias() === null ? null : $localGradient;
 
-                $gradients[$layerIndex][$cellIndex] ??= array_fill(0, count($cellInputs), 0.0);
+                $gradients[$layerIndex][$cellIndex] ??= array_fill(0, count($cellInputs), 0);
                 $row = &$gradients[$layerIndex][$cellIndex];
                 $w = 0;
                 if (!$accumulate) {
                     foreach ($cellInputs as $val) {
-                        $row[$w++] = $localGradient * $val;
+                        $row[$w++] = byte($localGradient * $val);
                     }
                     if ($clip) {
                         $this->applyGradientClipping($row, $db);
                     }
                 } elseif (!$clip) {
                     foreach ($cellInputs as $val) {
-                        $row[$w++] += $localGradient * $val;
+                        $row[$w++] += signed_byte($localGradient * $val);
                     }
                 } else {
                     // Clipping applies to this cell's sample, never to the running sum.
                     $sample = [];
                     foreach ($cellInputs as $val) {
-                        $sample[] = $localGradient * $val;
+                        $sample[] = byte($localGradient * $val);
                     }
                     $this->applyGradientClipping($sample, $db);
                     foreach ($sample as $value) {
-                        $row[$w++] += $value;
+                        $row[$w++] += signed_byte($value);
                     }
                     unset($sample);
                 }
                 unset($row);
-                if ($accumulate && $db !== null) {
-                    $biases[$layerIndex][$cellIndex] += $db;
+                if ($accumulate) {
+                    $biases[$layerIndex][$cellIndex] += signed_byte($db);
                 } else {
                     $biases[$layerIndex][$cellIndex] = $db;
                 }
@@ -1028,13 +1069,10 @@ class BackpropagationTrainer
                 if ($layerIndex > 0) {
                     $cellWeights = $cell->GetDna();
                     if ($nextGradient === null) {
-                        $nextGradient = array_fill(0, count($cellWeights), 0.0);
+                        $nextGradient = array_fill(0, count($cellWeights), 0);
                     }
                     for ($i = 0; $i < count($cellWeights); $i++) {
-                        if (!isset($nextGradient[$i])) {
-                            $nextGradient[$i] = 0.0;
-                        }
-                        $nextGradient[$i] += $cellWeights[$i] * $localGradient;
+                        $nextGradient[$i] = byte($nextGradient[$i] + $cellWeights[$i] * $localGradient);
                     }
                 }
             }
@@ -1051,19 +1089,19 @@ class BackpropagationTrainer
      * @param array $input Input vector
      * @param array $expected Expected output vector
      * 
-     * @return float Computed loss for this training example
+     * @return int Computed loss for this training example
      * 
      * @throws TrainingException If training step fails
      * 
      * @example
      * ```php
-     * $input = [0.2, 0.8];
-     * $expected = [0.1, 0.9];
+     * $input = [2, 8];
+     * $expected = [1, 9];
      * $loss = $trainer->trainSingle($input, $expected);
      * echo "Training loss: {$loss}\n";
      * ```
      */
-    public function trainSingle(array $input, array $expected): float
+    public function trainSingle(array $input, array $expected): int
     {
         if (empty($input)) {
             throw TrainingException::invalidTrainingData('input array cannot be empty');
@@ -1077,27 +1115,9 @@ class BackpropagationTrainer
             // Forward pass
             $predicted = $this->forwardPass($input);
             
-            // Ensure output and expected have same size
-            if (!$this->fusedOutput && count($predicted) !== count($expected)) {
-                // Adjust sizes to match
-                $targetSize = count($expected);
-                if (count($predicted) < $targetSize) {
-                    $predicted = array_pad($predicted, $targetSize, 0.0);
-                } else {
-                    $predicted = array_slice($predicted, 0, $targetSize);
-                }
-            }
-            
             // Compute loss
             $loss = $this->fusedOutput ? $this->lossFromLastForward($expected)
                 : $this->lossFunction->calculate($predicted, $expected);
-            
-            if (!is_finite($loss)) {
-                throw ComputationException::invalidNumericalValue(
-                    $loss,
-                    'computed loss must be finite'
-                );
-            }
             
             // Backward pass and weight updates
             $this->backwardPass($predicted, $expected);
@@ -1133,12 +1153,12 @@ class BackpropagationTrainer
      * Performs multiple epochs of training on the provided dataset.
      * Each epoch processes all training examples once.
      * 
-     * @param array $trainingData Array of [input, expected] pairs
+     * @param array $trainingData Pairs of dense input and target lists matching network widths
      * @param int $epochs Number of training epochs (1-10000)
-     * @param float|null $targetLoss Optional early stopping loss threshold
+     * @param float|null $targetLoss Optional finite, non-negative early stopping threshold
      * @param int $batchSize Size of mini-batch for gradient updates (1 = online SGD)
      * 
-     * @return array<float> Loss values for each epoch
+     * @return list<int> Rounded mean byte loss for each epoch
      * 
      * @throws TrainingException If batch training fails
      * @throws ValidationException If parameters are invalid
@@ -1146,10 +1166,10 @@ class BackpropagationTrainer
      * @example
      * ```php
      * $data = [
-     *     [[0.0, 0.0], [0.0]],  // XOR training data
-     *     [[0.0, 1.0], [1.0]],
-     *     [[1.0, 0.0], [1.0]],
-     *     [[1.0, 1.0], [0.0]]
+     *     [[0, 0], [0]],  // XOR training data
+     *     [[0, 1], [1]],
+     *     [[1, 0], [1]],
+     *     [[1, 1], [0]]
      * ];
      * 
      * $epochLosses = $trainer->trainBatch($data, 1000, 0.01);
@@ -1158,15 +1178,64 @@ class BackpropagationTrainer
      */
     public function trainBatch(array $trainingData, int $epochs, ?float $targetLoss = null, int $batchSize = 1): array
     {
+        return $this->runBatch($trainingData, $epochs, $targetLoss, $batchSize, false);
+    }
+
+    /** @param array<array{SparseVector, list<float|int>}> $trainingData */
+    public function trainSparseBatch(array $trainingData, int $epochs, ?float $targetLoss = null, int $batchSize = 1): array
+    {
+        $this->checkSparseOptimizer();
+        return $this->runBatch($trainingData, $epochs, $targetLoss, $batchSize, true);
+    }
+
+    private static function averageGradients(array &$row, int $count): void
+    {
+        if (array_is_list($row)) {
+            for ($i = 0, $n = count($row); $i < $n; ++$i) {
+                $row[$i] = byte(rounded_div($row[$i], $count));
+            }
+            return;
+        }
+        foreach ($row as $i => $g) {
+            $row[$i] = byte(rounded_div($g, $count));
+        }
+    }
+
+    private function commitBatch(array &$weights, array $biases, int $count, bool $sparse, bool $single): void
+    {
+        $this->forwardCacheValid = false;
+        if ($sparse) {
+            $this->checkSparseOptimizer();
+        }
+        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
+            $layer = $this->network->GetLayer($l);
+            for ($c = 0; $c < $layer->GetSize(); ++$c) {
+                $row = &$weights[$l][$c];
+                $db = $biases[$l][$c];
+                $indexed = $sparse && $l === 0;
+                if (!$single) {
+                    self::averageGradients($row, $count);
+                    $db = byte(rounded_div($db, $count));
+                    $this->applyGradientClipping($row, $db);
+                }
+                $cell = $layer->GetCell($c);
+                if ($indexed) {
+                    $cell->applySparseSgd($row, $db, $this->learningRate);
+                } else {
+                    $this->applyUpdate($cell, $row, $db);
+                }
+                unset($row);
+            }
+        }
+    }
+
+    private function runBatch(array $trainingData, int $epochs, ?float $targetLoss, int $batchSize, bool $sparse): array
+    {
         if (empty($trainingData)) {
             throw TrainingException::invalidTrainingData('training data cannot be empty');
         }
         
-        if ($epochs <= 0) {
-            throw ValidationException::outOfRange('epochs', $epochs, 1, 10000);
-        }
-        
-        if ($epochs > 10000) {
+        if ($epochs <= 0 || $epochs > 10000) {
             throw ValidationException::outOfRange('epochs', $epochs, 1, 10000);
         }
         
@@ -1174,35 +1243,21 @@ class BackpropagationTrainer
             throw ValidationException::invalidValue('batchSize', $batchSize, 'positive integer >= 1');
         }
 
-        if ($targetLoss !== null && (!is_numeric($targetLoss) || $targetLoss < 0)) {
+        if ($targetLoss !== null && (!is_finite($targetLoss) || $targetLoss < 0)) {
             throw ValidationException::invalidValue(
                 'targetLoss',
                 $targetLoss,
-                'positive number or null'
+                'finite non-negative number or null'
             );
         }
 
-        // Validate training data format
-        foreach ($trainingData as $index => $example) {
-            if (!is_array($example) || count($example) !== 2) {
-                throw TrainingException::invalidTrainingData(
-                    "Training example {$index} must be [input, expected] array"
-                );
-            }
-            
-            if (!is_array($example[0]) || !is_array($example[1])) {
-                throw TrainingException::invalidTrainingData(
-                    "Training example {$index}: both input and expected must be arrays"
-                );
-            }
-            
-            if (empty($example[0]) || empty($example[1])) {
-                throw TrainingException::invalidTrainingData(
-                    "Training example {$index}: input and expected arrays cannot be empty"
-                );
-            }
-        }
+        $this->validateTrainingData($trainingData, $sparse);
 
+        return $this->trainEpochs($trainingData, $epochs, $targetLoss, $batchSize, $sparse);
+    }
+
+    private function trainEpochs(array $trainingData, int $epochs, ?float $targetLoss, int $batchSize, bool $sparse): array
+    {
         $epochLosses = [];
         $this->checkOptimizer();
         $accumulatedGradients = $accumulatedBiases = [];
@@ -1216,10 +1271,10 @@ class BackpropagationTrainer
                 $lastLoss = empty($epochLosses) ? null : end($epochLosses);
                 $this->learningRate = $this->lrSchedule->getLearningRate($epoch, $this->initialLearningRate, $lastLoss);
 
-                $epochTotalLoss = 0.0;
+                $epochTotalLoss = 0;
                 $exampleCount = 0;
                 
-                if ($batchSize <= 1) {
+                if ($batchSize <= 1 && !$sparse) {
                     // Online stochastic gradient descent (update per example)
                     foreach ($trainingData as $index => $example) {
                         try {
@@ -1241,11 +1296,28 @@ class BackpropagationTrainer
                 } else {
                     $batchCount = 0;
                     foreach ($trainingData as [$input, $expected]) {
-                        $predicted = $this->forwardPass($input);
-                        $epochTotalLoss += $this->lossFromLastForward($expected);
+                        if ($sparse) {
+                            $loss = $this->sparseSample($input, $expected, $accumulatedGradients,
+                                $accumulatedBiases, $batchCount > 0);
+                            $epochTotalLoss += $loss;
+                        } else {
+                            $predicted = $this->forwardPass($input);
+                            $epochTotalLoss += $this->lossFromLastForward($expected);
+                            $this->writeGradientsFromCache($predicted, $expected, $accumulatedGradients,
+                                $accumulatedBiases, $batchCount > 0);
+                        }
+                        // Accumulate in a wider signed integer until division, including sample one.
+                        if ($batchCount === 0 && $batchSize > 1) {
+                            foreach ($accumulatedGradients as $l => $rows) {
+                                foreach ($rows as $c => $row) {
+                                    foreach ($row as $index => $value) {
+                                        $accumulatedGradients[$l][$c][$index] = signed_byte($value);
+                                    }
+                                    $accumulatedBiases[$l][$c] = signed_byte($accumulatedBiases[$l][$c]);
+                                }
+                            }
+                        }
                         ++$exampleCount;
-                        $this->writeGradientsFromCache($predicted, $expected, $accumulatedGradients,
-                            $accumulatedBiases, $batchCount > 0);
                         ++$batchCount;
 
                         // Flush a full batch or the final partial batch exactly once.
@@ -1254,32 +1326,20 @@ class BackpropagationTrainer
                         }
 
                         // Apply averaged gradients for the mini-batch
-                        $this->forwardCacheValid = false;
-                        $numLayers = $this->network->GetNrLayers();
-                        for ($l = 0; $l < $numLayers; $l++) {
-                            $layer = $this->network->GetLayer($l);
-                            $numCells = $layer->GetSize();
-                            for ($c = 0; $c < $numCells; $c++) {
-                                if (!isset($accumulatedGradients[$l][$c])) {
-                                    continue;
-                                }
-                                $row = &$accumulatedGradients[$l][$c];
-                                self::averageGradients($row, $batchCount);
-                                $db = $accumulatedBiases[$l][$c];
-                                if ($db !== null) {
-                                    $db /= $batchCount;
-                                }
-                                $this->applyGradientClipping($row, $db);
-                                $this->applyUpdate($layer->GetCell($c), $row, $db);
-                                unset($row);
-                            }
+                        $this->commitBatch($accumulatedGradients, $accumulatedBiases, $batchCount,
+                            $sparse, $batchSize === 1);
+                        if ($batchSize === 1) {
+                            $this->lossHistory[] = $loss;
+                        }
+                        if ($sparse) {
+                            unset($accumulatedGradients[0]);
                         }
                         $batchCount = 0;
                     }
                 }
                 
                 // Compute average loss for this epoch
-                $avgLoss = $epochTotalLoss / $exampleCount;
+                $avgLoss = byte(rounded_div($epochTotalLoss, $exampleCount));
                 $epochLosses[] = $avgLoss;
                 
                 // Check for early stopping
@@ -1287,14 +1347,6 @@ class BackpropagationTrainer
                     break;
                 }
                 
-                // Check for convergence problems
-                if (!is_finite($avgLoss)) {
-                    throw TrainingException::convergenceError(
-                        $epoch,
-                        $avgLoss,
-                        "Loss became non-finite during training"
-                    );
-                }
             }
             
             return $epochLosses;

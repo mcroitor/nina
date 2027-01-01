@@ -60,17 +60,19 @@ function removeFixture(string $dir): void
 
 function checkWeightSteps(): void
 {
-    $weights = array_fill(0, 3, array_fill(0, 7, 0.0));
-    $net = weightNetwork(['a', 'b', 'c'], $weights);
+    $weights = array_fill(0, 3, array_fill(0, 7, 100));
+    $biases = [128, 128, 128];
+    $net = weightNetwork(['a', 'b', 'c'], $weights, $biases);
     $trainer = new \mc\nina\BackpropagationTrainer($net, new \mc\nina\loss\CrossEntropy(), 1.0);
     foreach ([[0, [0 => 0.6, 6 => 0.8]], [2, [6 => 1.0]], [1, [2 => 0.8, 6 => 0.6]]] as [$target, $values]) {
         $x = new SparseVector(7, $values);
-        $expected = array_fill(0, 3, 0.0);
-        $expected[$target] = 1.0;
+        $expected = array_fill(0, 3, 0);
+        $expected[$target] = 255;
         $trainer->backwardPass($trainer->forwardPass($x->toDense()), $expected);
-        weightStep($weights, $x, $target);
+        weightStep($weights, $biases, $x, $target);
         foreach ($weights as $j => $row) {
             $dense = $net->GetLayer(0)->GetCell($j)->GetDna();
+            check($net->GetLayer(0)->GetCell($j)->getBias() === $biases[$j], 'SGD bias mismatch');
             foreach ($row as $i => $weight) {
                 check(abs($dense[$i] - $weight) < 1e-12, 'Sparse and dense SGD disagree');
             }
@@ -82,7 +84,7 @@ function checkCombined(): void
 {
     $encoder = new CombinedEncoder([3 => 16, 4 => 8, 5 => 8]);
     check($encoder->encode('ab')->entries() === [], 'empty input');
-    check($encoder->encode('abc')->entries() === [2 => 1.0], 'only one active block');
+    check($encoder->encode('abc')->entries() === [2 => 255], 'only one active block');
     foreach (['abcd', 'ababa', "x\0a\r\nb\xff"] as $text) {
         $vector = $encoder->encode($text);
         check($vector->dimension() === 32, 'combined dimension');
@@ -91,7 +93,7 @@ function checkCombined(): void
             $part = array_slice($dense, $offset, $size);
             $energy = array_sum(array_map(fn($x) => $x * $x, $part));
             $expected = strlen($text) >= 5 ? 1 / 3 : ($i === 2 ? 0 : 0.5);
-            check(abs($energy - $expected) < 1e-12, 'equal energy per active block');
+            check(abs($energy / (255 ** 2) - $expected) < 0.01, 'equal energy per active block');
         }
     }
 }
@@ -102,9 +104,9 @@ function checkScores(): void
         new Cell('a', [1, 0], new Softmax()), new Cell('b', [0, 1], new Softmax()),
     ])]);
     $labels = ['a', 'b'];
-    $scores = classify($net, $labels, new SparseVector(2, [1]), 10)['candidates'];
-    check(abs($scores[0]['score'] - 0.73105857863) < 1e-11 && count($scores) === 2, 'CL-A score');
-    $tie = classify($net, $labels, new SparseVector(2, [1, 1]), 2);
+    $scores = classify($net, $labels, new SparseVector(2, [255]), 10)['candidates'];
+    check(array_column($scores, 'score') === [183, 72], 'CL-A score');
+    $tie = classify($net, $labels, new SparseVector(2, [180, 180]), 2);
     check(array_column($tie['candidates'], 'index') === [0, 1], 'CL-A tie order');
     $stats = metrics($labels, [[1, 0, 1], [0, 0, 0]]);
     check($stats['accuracy'] === 0.5 && $stats['macro_f1'] === 1 / 3, 'unknown and missing support');
@@ -162,7 +164,31 @@ function checkCorpus(): void
     [$net] = loadModel('paired');
     $weights = $net->GetLayer(0)->GetCell(0)->GetDna();
     foreach (['aaa', 'bbb'] as $gram) {
-        check(abs($weights[crc32($gram) & 4095] - 1 / sqrt(2)) < 1e-12, 'unit centroid');
+        check($weights[crc32($gram) & 4095] === 11, 'byte centroid');
+    }
+}
+
+function checkSgd(): void
+{
+    $manifest = '--manifest=' . __DIR__ . '/fixtures/corpus.jsonl';
+    $args = ['--method=sgd', $manifest];
+    invoke('train', [...$args, '--out=bad'], 2);
+    invoke('train', [...$args, '--out=bad', '--input-mode=other'], 2);
+    invoke('train', [...$args, '--out=bad', '--input-mode=dense', '--hidden=1'], 2);
+    foreach ([0, 32] as $hidden) {
+        $hashes = [];
+        foreach (['dense', 'sparse'] as $mode) {
+            $dir = "sgd $hidden $mode";
+            $meta = invoke('train', [...$args, "--input-mode=$mode", "--hidden=$hidden", "--out=$dir"]);
+            $hashes[] = $meta['sha256'];
+            $scores = array_column($meta['history'], 'validation_macro_f1');
+            check(count($scores) === 10 && $meta['best_epoch'] === 1 + array_search(max($scores), $scores, true),
+                'first validation maximum');
+            $result = invoke('evaluate', ["--model=$dir", $manifest, '--split=test']);
+            check(isset($result['sgd']['macro_f1']) && $result['fragments'] === 3, 'SGD evaluation');
+            invoke('predict', ["--model=$dir", '--input=' . __DIR__ . '/fixtures/php/sample01.php']);
+        }
+        check($hashes[0] === $hashes[1], "SGD FP64 mismatch: $hidden");
     }
 }
 
@@ -220,6 +246,7 @@ cli('test.php', [], [], function (): array {
         checkCombined();
         checkScores();
         checkBundle();
+        checkSgd();
         checkCorpus();
         return ['status' => 'ok', 'php' => PHP_VERSION, 'nina' => NINA_VERSION];
     } finally {

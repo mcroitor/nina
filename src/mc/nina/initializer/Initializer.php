@@ -21,7 +21,7 @@ interface Initializer
      * @param int $fanIn Number of inputs to the layer (default = size)
      * @param int $fanOut Number of neurons in the layer (default = size)
      * 
-     * @return array<float> Array of initialized weight values
+     * @return array<int> Initialized weight bytes
      */
     public function initialize(int $size, int $fanIn = 0, int $fanOut = 0): array;
 

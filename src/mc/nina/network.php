@@ -20,7 +20,7 @@ use mc\nina\exception\ComputationException;
  * ## Technical Overview
  * 
  * ### Architecture Constraints
- * - All layers must have the same size (number of neurons)
+ * - Each cell after the first layer needs one weight per previous-layer output
  * - Minimum 1 layer required
  * - Sequential feed-forward topology only
  * - Uniform layer size ensures compatibility with genetic algorithms
@@ -45,8 +45,8 @@ use mc\nina\exception\ComputationException;
  *     {
  *       "name": "layer_1",
  *       "cells": [
- *         {"name": "cell_1", "dna": [0.5, -0.3, 0.8]},
- *         {"name": "cell_2", "dna": [0.1, 0.7, -0.2]}
+ *         {"name": "cell_1", "dna": [5, 3, 8]},
+ *         {"name": "cell_2", "dna": [1, 7, 2]}
  *       ]
  *     }
  *   ]
@@ -75,7 +75,7 @@ use mc\nina\exception\ComputationException;
  * $network = Network::Create("classifier", 3, 64);
  * 
  * // Process input data
- * $input = array_fill(0, 64, 0.5);
+ * $input = array_fill(0, 64, 128);
  * $output = $network->Calculate($input);
  * 
  * // Save to file
@@ -111,24 +111,16 @@ class Network {
      * Constructs a new neural network with specified layers.
      * 
      * Creates a neural network by combining multiple Layer objects into a sequential
-     * feed-forward architecture. All layers must have the same size to ensure
-     * compatibility with the genetic algorithm training system.
+     * feed-forward architecture. Layer widths may differ.
      * 
      * ## Validation Rules
      * - Network name must be non-empty after trimming whitespace
      * - At least one layer is required
      * - All layers must be valid Layer instances
-     * - All layers must have identical size (number of neurons)
-     * 
-     * ## Architecture Constraints
-     * The uniform layer size requirement ensures:
-     * - Consistent data flow between layers
-     * - Compatibility with genetic mutation operations
-     * - Simplified serialization and deserialization
-     * - Predictable memory allocation patterns
+     * - Every cell must accept the full output of the preceding layer.
      * 
      * @param string $name Unique identifier for this network (must be non-empty)
-     * @param array<Layer> $layers Array of Layer objects (must be non-empty, uniform size)
+     * @param array<Layer> $layers Nonempty sequence of layers
      * 
      * @throws ValidationException When name is empty or layers contain invalid types
      * @throws NetworkException When layers array is empty or sizes don't match
@@ -168,48 +160,35 @@ class Network {
             }
         }
         
-        // Validate layer size and connection consistency
-        $firstLayerSize = $layers[0]->GetSize();
-        $isUniform = true;
-        foreach ($layers as $index => $layer) {
-            if ($layer->GetSize() !== $firstLayerSize) {
-                $isUniform = false;
-                break;
-            }
-        }
-        
-        if (!$isUniform) {
-            // Allow heterogeneous layers if connections are valid:
-            // each cell in layer i must have weights matching layer i-1 size
-            for ($i = 1; $i < count($layers); $i++) {
-                $prevSize = $layers[$i - 1]->GetSize();
-                for ($j = 0; $j < $layers[$i]->GetSize(); $j++) {
-                    $cell = $layers[$i]->GetCell($j);
-                    if ($cell->GetSize() !== $prevSize) {
-                        throw NetworkException::invalidArchitecture(
-                            "Layer {$i} cell '{$cell->GetName()}' weight size ({$cell->GetSize()}) must match previous layer neuron count ({$prevSize})"
-                        );
-                    }
+        $layers = array_values($layers);
+        $width = $layers[0]->GetCell(0)->GetSize();
+        foreach ($layers as $i => $layer) {
+            foreach ($layer->cellsInOrder() as $cell) {
+                if ($cell->GetSize() !== $width) {
+                    throw NetworkException::invalidArchitecture(
+                        "Layer {$i} cell '{$cell->GetName()}' has {$cell->GetSize()} weights, expected {$width}"
+                    );
                 }
             }
+            $width = $layer->GetSize();
         }
         
         $this->name = trim($name);
         $this->layers = $layers;
     }
 
+
     /**
      * Factory method to create a uniform neural network.
      * 
      * Creates a new network with the specified number of layers, each containing
-     * the same number of neurons. All neurons are initialized with random weights
-     * and the specified activation function. This is the recommended way to create
-     * networks for genetic algorithm training.
+     * the same number of neurons. All weights start at zero. For random
+     * weights call initializeWeights() with an initializer.
      * 
      * ## Network Structure
      * - All layers have identical size (layerSize neurons each)
      * - Each neuron has layerSize weights (fully connected)
-     * - Random weight initialization in range [-1.0, 1.0]
+     * - All biases start at zero
      * - Uniform activation function across all neurons
      * 
      * ## Memory Requirements
@@ -221,7 +200,7 @@ class Network {
      * @param int $layerSize Number of neurons per layer (must be positive)
      * @param ActivationFunction|null $activationFunction Function for all neurons (null = ReLU default)
      * 
-     * @return Network New network with random initialization
+     * @return Network New network with zero initialization
      * 
      * @throws ValidationException When name is empty
      * @throws NetworkException When nrLayers or layerSize is not positive
@@ -238,7 +217,7 @@ class Network {
      * $large = Network::Create("deep_net", 5, 128, new Tanh());
      * ```
      */
-    public static function Create(string $name, int $nrLayers, int $layerSize, ?ActivationFunction $activationFunction = null, bool $withBias = false): Network {
+    public static function Create(string $name, int $nrLayers, int $layerSize, ?ActivationFunction $activationFunction = null): Network {
         // Validate parameters
         if (empty(trim($name))) {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
@@ -254,7 +233,7 @@ class Network {
         
         $layers = [];
         for ($i = 0; $i < $nrLayers; $i++) {
-            $layers[] = Layer::Create($layerSize, $activationFunction, $withBias);
+            $layers[] = Layer::Create($layerSize, $activationFunction);
         }
         return new Network($name, $layers);
     }
@@ -313,20 +292,14 @@ class Network {
                 $cell = $layer->GetCell($j);
                 $dna = $initializer->initialize($cell->GetSize(), $fanIn, $fanOut);
                 $cell->setDna($dna);
-                if ($cell->getBias() !== null) {
-                    $cell->setBias(0.0);
-                }
+                $cell->setBias(0);
             }
         }
     }
 
     /**
-     * Gets the uniform size of all layers in this network.
-     * 
-     * Returns the number of neurons in each layer. Since all layers must have
-     * the same size in NiNa architecture, this value applies to every layer.
-     * 
-     * @return int Number of neurons per layer (always ≥ 1)
+     * Returns the number of cells in the first layer.
+     * Use GetLayer($i)->GetSize() for other layers.
      * 
      * @example
      * ```php
@@ -461,9 +434,9 @@ class Network {
      * - Memory usage: O(N) for intermediate results
      * - No gradient computation (forward-only)
      * 
-     * @param array<float> $values Input values to process (automatically resized)
+     * @param list<int> $values Input bytes (automatically resized)
      * 
-     * @return array<float> Final network outputs (size equals layer size)
+     * @return list<int> One output byte per cell in the last layer
      * 
      * @throws ValidationException When input array is empty
      * @throws NetworkException When layer calculation fails
@@ -473,12 +446,10 @@ class Network {
      * $network = Network::Create("classifier", 3, 64);
      * 
      * // Classification example
-     * $imagePixels = array_fill(0, 64, 0.5); // 64 pixel values
+     * $imagePixels = array_fill(0, 64, 128); // 64 pixel values
      * $classification = $network->Calculate($imagePixels);
      * 
-     * // Result interpretation
-     * $confidence = array_sum($classification) / count($classification);
-     * $isPositive = $confidence > 0.5;
+     * // Newly created weights are zero; all ReLU outputs are zero.
      * ```
      * 
      * @example Size adjustment behavior:
@@ -586,11 +557,11 @@ class Network {
      * // Output might look like:
      * // Network: debug_net
      * // Layer: uuid-layer-1
-     * //   uuid-cell-1 (ReLU): 0.123 -0.456 0.789
-     * //   uuid-cell-2 (ReLU): -0.234 0.567 -0.890
-     * //   uuid-cell-3 (ReLU): 0.345 -0.678 0.901
+     * //   uuid-cell-1 (relu): 0 0 0
+     * //   uuid-cell-2 (relu): 0 0 0
+     * //   uuid-cell-3 (relu): 0 0 0
      * // Layer: uuid-layer-2
-     * //   uuid-cell-4 (ReLU): 0.234 -0.567 0.890
+     * //   uuid-cell-4 (relu): 0 0 0
      * //   ...
      * ```
      * 
@@ -755,11 +726,11 @@ class Network {
      *       "cells": [
      *         {
      *           "name": "cell_1", 
-     *           "dna": [0.123, -0.456, 0.789]
+     *           "dna": [12, 45, 78]
      *         },
      *         {
      *           "name": "cell_2",
-     *           "dna": [-0.234, 0.567, -0.890]
+     *           "dna": [23, 56, 89]
      *         }
      *       ]
      *     }

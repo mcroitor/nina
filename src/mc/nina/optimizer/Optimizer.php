@@ -27,7 +27,7 @@ interface Optimizer
      * Update weights of a cell given the computed gradients and learning rate
      * 
      * @param Cell $cell The neuron whose weights should be updated
-     * @param array<float> $gradients Gradient vector for the weights
+     * @param array<int> $gradients Gradient bytes for the weights
      * @param float $learningRate Current effective learning rate
      * 
      * @throws \mc\nina\exception\ValidationException If parameters or sizes are invalid

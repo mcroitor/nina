@@ -28,7 +28,7 @@ final class FailingActivation extends ReLU
 {
     public ?Throwable $failure = null;
 
-    public function activate(float $x): float
+    public function activate(int $x): int
     {
         if ($this->failure !== null) {
             throw $this->failure;
@@ -41,9 +41,9 @@ function cacheFixture(): array
 {
     $activation = new FailingActivation();
     $cells = [
-        new CacheProbe('first', [0.5]),
-        new Cell('middle', [0.5], $activation),
-        new CacheProbe('last', [0.5]),
+        new CacheProbe('first', [2]),
+        new Cell('middle', [2], $activation),
+        new CacheProbe('last', [2]),
     ];
     $layers = array_map(static fn(Cell $cell) => new Layer($cell->GetName(), [$cell]), $cells);
     $trainer = new BackpropagationTrainer(new Network('cache', $layers), new MeanSquaredError(), 0.01, new Adam());
@@ -70,12 +70,12 @@ function expectCacheFailure(callable $call, string $class, string $reason = ''):
 
 [$trainer, $cells] = cacheFixture();
 $trainer->forwardPass([1.0]);
-cacheCheck($trainer->forwardPass([8.0]) === [1.0], 'Second prediction');
+cacheCheck($trainer->forwardPass([8]) === [64], 'Second prediction');
 foreach ($cells as $index => $cell) {
-    $input = 8.0 / (2 ** $index);
+    $input = 8 << $index;
     cacheCheck($cell->getLastInputs() === [$input], 'Stale input');
-    cacheCheck($cell->getLastWeightedSum() === $input / 2, 'Stale sum');
-    cacheCheck($cell->getLastActivation() === $input / 2, 'Stale activation');
+    cacheCheck($cell->getLastWeightedSum() === $input * 2, 'Stale sum');
+    cacheCheck($cell->getLastActivation() === $input * 2, 'Stale activation');
 }
 cacheCheck($cells[0]->clears + $cells[2]->clears === 0, 'Successful passes cleared the cache');
 
