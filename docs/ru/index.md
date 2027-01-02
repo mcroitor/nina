@@ -1,4 +1,4 @@
-# Документация NiNa: `experiment/char-signed`
+# Документация NiNa: `experiment/char`
 
 Начните с [установки и первого примера](readme.md). Для подключения из своего
 скрипта см. [загрузчик](AUTOLOADER.md).
@@ -16,7 +16,7 @@
 Из корня проекта выполните `php tests/test_documentation.php` для сверки
 сигнатур и примеров. Границы арифметики проверяет `php tests/test_byte_arithmetic.php`.
 
-Файлы `*-float.md` относятся к [прежней реализации](api-float.md).
+Старый справочник доступен в Git: `git show fcc8982:docs/ru/api-float.md`.
 [Планы выпусков](roadmap/README.md) содержат исходные задания со своими
 версиями форматов и критериями проверки.
 

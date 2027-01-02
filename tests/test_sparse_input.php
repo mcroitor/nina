@@ -27,7 +27,7 @@ function rejectSparse(callable $call): void
     throw new RuntimeException('Invalid input accepted');
 }
 
-$v = new SparseVector(5, [4 => -1, 0 => 2, 2 => -0.0]);
+$v = new SparseVector(5, [4 => 255, 0 => 2, 2 => -0.0]);
 checkSparse($v->entries() === [0 => 2, 4 => 255] && $v->nnz() === 2, 'SI-A entries');
 $cell = new Cell('relu', [3, 1, 0, 2, 4], null, 3);
 $net = new Network('test', [new Layer('first', [$cell])]);
@@ -35,7 +35,7 @@ checkSparse($net->calculateSparse($v) === [255], 'SI-A ReLU');
 checkSparse($net->calculateSparse(new SparseVector(5, [])) === [3], 'SI-A bias');
 
 rejectSparse(fn() => new SparseVector(0, []));
-foreach ([[-1 => 0], [5 => 1], ['01' => 2], [NAN], [INF], [-INF], [true], ['1'], [null], [[]]] as $bad) {
+foreach ([[-1 => 0], [5 => 1], ['01' => 2], [-1], [256], [0.5], [NAN], [INF], [-INF], [true], ['1'], [null], [[]]] as $bad) {
     rejectSparse(fn() => new SparseVector(5, $bad));
 }
 foreach ([[], [1 => 2], [1 => 2, 0 => 1]] as $bad) {
@@ -49,8 +49,8 @@ $entries = $copy->entries();
 $entries[0] = 3;
 checkSparse($copy->toDense() === [1], 'SI-B detached values');
 rejectSparse(fn() => $net->calculateSparse($copy));
-$cell->setDna([1 => 1, 2, 3, 4, 5]);
-rejectSparse(fn() => $net->calculateSparse($v));
+rejectSparse(fn() => $cell->setDna([1 => 1, 2, 3, 4, 5]));
+checkSparse($cell->GetDna() === [3, 1, 0, 2, 4], 'Rejected DNA must preserve the previous row');
 $cell->setDna([1, 2, 3, 4, 5]);
 checkSparse($net->calculateSparse($v) === [255], 'updated weights');
 checkSparse($net->calculateSparse(new SparseVector(5, [0 => 2])) === [5], 'updated unsaturated weights');

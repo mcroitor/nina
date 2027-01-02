@@ -33,5 +33,3 @@ echo $c->GetValue(0), PHP_EOL;
   network and reuse them at inference time.
 - [Sparse training](api.md#sparse-training): use plain SGD for sparse updates.
 - [Genetic training](genetic_algorithm.md): select a network by Euclidean distance.
-
-[Earlier floating-point examples](use_cases-float.md)

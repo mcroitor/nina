@@ -30,4 +30,19 @@ foreach (['Train', 'TrainBatch'] as $method) {
         }
     }
 }
+$t = new Trainer($seed, pull: 1, mutationRate: 0);
+$challenger = $t->getNetworkByIndex(0);
+$challenger->GetLayer(0)->GetCell(0)->setDna([129]);
+$pairs = array_fill(0, 8, [[0], [100]]);
+$pairs[] = [[1], [101]];
+$t->TrainBatch($pairs);
+if ($t->getBestNetwork() !== $challenger) {
+    throw new RuntimeException('Ninth pair ignored');
+}
+foreach ([[100, 0], [-1], [256], [0.5]] as $invalid) {
+    try {
+        $t->TrainBatch([...$pairs, [[1], $invalid]]);
+        throw new RuntimeException('Invalid target accepted');
+    } catch (mc\nina\exception\TrainingException) {}
+}
 echo "Genetic population and selection passed\n";

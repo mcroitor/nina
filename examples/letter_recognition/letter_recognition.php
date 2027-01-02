@@ -106,7 +106,9 @@ try {
     $testResults = testNetworkUnified($bestNetwork, $config);
     
     // Сохранение модели
-    saveModel($bestNetwork, "letter_a_ga_model.json", $config);
+    if ($bestFitness >= $genetic['target_fitness']) {
+        saveModel($bestNetwork, "letter_a_ga_model.json", $config);
+    }
     
     // Итоговая сводка
     printFinalSummary("Генетический алгоритм", $trainingResults, $testResults, $config);
@@ -119,6 +121,9 @@ try {
     echo "🎯 Цель достигнута: " . ($bestFitness >= $genetic['target_fitness'] ? "ДА" : "НЕТ") . "\n";
     echo "⚡ Эффективность: " . round(($usedGenerations / $genetic['generations']) * 100, 1) . "% от максимума\n";
 
+    if ($bestFitness < $genetic['target_fitness']) {
+        throw new RuntimeException('Training accuracy below target; model unchanged');
+    }
 } catch (\Throwable $e) {
     fwrite(STDERR, "Ошибка: " . $e->getMessage() . "\\n");
     exit(1);

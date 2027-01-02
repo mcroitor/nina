@@ -156,7 +156,7 @@ foreach ([1 => 5, 2 => 3, 3 => 2, 5 => 1, 8 => 1] as $size => $updates) {
     foreach ($datasets as $examples) {
         $optimizer = new RecordingAdam();
         $trainer = new CountingTrainer(miniNetwork(), $loss, 0.01, $optimizer);
-        $losses = $trainer->trainBatch($examples, 3, 255, $size);
+        $losses = $trainer->trainBatch($examples, 3, 65025, $size);
         checkMini(count($losses) === 1 && $trainer->getCurrentEpoch() === 0, "batch=$size: early stopping");
         checkMini($trainer->inputs === array_column($data, 0), "batch=$size: input order");
         checkMini(count($optimizer->updates) === 3 * $updates, "batch=$size: wrong number of updates");

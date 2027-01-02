@@ -23,10 +23,8 @@ echo json_encode($net->Calculate([2, 3, 4])), PHP_EOL;
 ```
 
 `Network::Create()` constructs square layers with zero weights. Use explicit
-constructors for different widths. `Network::Calculate()` rejects an empty list
-and resizes a nonempty input once to the first cell's DNA length. Dense
-`forwardPass()` also resizes the external input. Batch training and sparse
-prediction require an exact first-layer width. The network constructor checks
+constructors for different widths. Prediction and training require an exact
+first-layer width and whole input values in 0…255. The network constructor checks
 that the first layer has a common input width and that every later cell has
 one weight per previous output. Layers and cells are indexed in insertion order.
 
@@ -42,5 +40,4 @@ one weight per previous output. Layers and cells are indexed in insertion order.
    and clamps the result; parameter changes invalidate cached values.
 
 PHP stores weights as integers in arrays. [NINA 2.1/2.2](api.md#model-serialization)
-stores one byte per weight. See [training](backpropagation.md) and the
-[previous architecture](architecture-float.md).
+stores one byte per weight. See [training](backpropagation.md).

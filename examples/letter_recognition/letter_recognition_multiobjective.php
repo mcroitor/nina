@@ -260,11 +260,7 @@ function addNoiseToDataset(array $dataset, float $noiseLevel): array
 {
     $noisyDataset = [];
     foreach ($dataset as $sample) {
-        $noisyInput = [];
-        foreach ($sample['input'] as $value) {
-            $noise = (mt_rand() / mt_getrandmax() - 0.5) * 2 * $noiseLevel;
-            $noisyInput[] = max(0.0, min(1.0, $value + $noise));
-        }
+        $noisyInput = addNoise($sample['input'], $noiseLevel);
         $noisyDataset[] = [
             'input' => $noisyInput,
             'target' => $sample['target'],
@@ -285,9 +281,9 @@ function calculateNetworkComplexity(Network $network): float
     for ($l = 0; $l < $layers; $l++) {
         $layer = $network->GetLayer($l);
         for ($c = 0; $c < $layer->GetSize(); $c++) {
-            $dna = $layer->GetCell($c)->GetDna();
-            foreach ($dna as $w) {
-                $totalWeightMagnitude += abs($w);
+            $cell = $layer->GetCell($c);
+            foreach ($cell->GetDna() as $w) {
+                $totalWeightMagnitude += abs($w - $cell->zeroPoint()) / ($cell->signed ? 128 : 255);
                 $totalWeights++;
             }
         }

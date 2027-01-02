@@ -24,7 +24,7 @@ class Layer {
      * @throws LayerException For an empty layer.
      */
     public function __construct(string $name, array $cells) {
-        if (empty(trim($name))) {
+        if (trim($name) === '') {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
         }
 
@@ -153,10 +153,11 @@ class Layer {
 
     public static function fromArray(array $data): self
     {
-        if (!isset($data['name']) || !isset($data['cells'])) {
+        if (!is_string($data['name'] ?? null) || trim($data['name']) === ''
+            || !is_array($data['cells'] ?? null) || !$data['cells'] || !array_is_list($data['cells'])) {
             throw SerializationException::invalidFormat(
                 'Layer JSON with name and cells fields',
-                'JSON missing required fields'
+                'expected a non-empty name and a non-empty list of cells'
             );
         }
 
@@ -164,16 +165,9 @@ class Layer {
         $cells = [];
 
         foreach ($data["cells"] as $index => $cellData) {
-            if (!isset($cellData['name']) || !isset($cellData['dna'])) {
-                throw SerializationException::invalidFormat(
-                    'Cell JSON with name and dna fields',
-                    "Cell at index {$index} missing required fields"
-                );
-            }
-
             try {
-                $cells[] = Cell::fromArray($cellData);
-            } catch (\Exception $e) {
+                $cells[] = Cell::fromArray(is_array($cellData) ? $cellData : []);
+            } catch (SerializationException $e) {
                 throw SerializationException::corruptedData(
                     'cell data',
                     "Failed to create cell at index {$index}: " . $e->getMessage()
@@ -208,15 +202,7 @@ class Layer {
         ];
 
         foreach ($this->cellsInOrder() as $cell) {
-            // Legacy Layer::Json used virtual getters for subclasses.
-            $data["cells"][] = get_class($cell) === Cell::class ? $cell->toArray() : [
-                'format' => $cell->signed ? \mc\SIGNED_MODEL_FORMAT : \mc\MODEL_FORMAT,
-                "name"=> $cell->GetName(),
-                "dna" => $cell->GetDna(),
-                "activation" => $cell->GetActivationFunction()->getName(),
-                'bias' => $cell->getBias(),
-                'shift' => $cell->shift,
-            ];
+            $data["cells"][] = $cell->toArray();
         }
 
         return $data;

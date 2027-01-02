@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../lib.php';
 require_once __DIR__ . '/ByteLoss.php';
 
 /**
- * Byte loss and signed gradients for matching output and target vectors.
+ * Integer loss and signed gradients for matching byte vectors.
  *
  * @author Mihail Croitor
  */
@@ -15,7 +15,7 @@ interface LossFunction
     /**
      * @param list<int> $predicted Predicted bytes
      * @param list<int> $target Target bytes
-     * @return int Loss in [0, MAX_WEIGHT]
+     * @return int Loss in the range specified by getInfo().
      * @throws \mc\nina\exception\ValidationException For invalid vectors in built-in losses.
      */
     public function calculate(array $predicted, array $target): int;
@@ -23,7 +23,7 @@ interface LossFunction
     /**
      * @param list<int> $predicted Predicted bytes
      * @param list<int> $target Target bytes
-     * @return list<int> Signed partial derivatives with respect to predictions.
+     * @return list<int> Signed partial derivatives (Q16 for CrossEntropy).
      * @throws \mc\nina\exception\ValidationException For invalid vectors in built-in losses.
      */
     public function derivative(array $predicted, array $target): array;

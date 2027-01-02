@@ -23,7 +23,10 @@ final readonly class SparseVector
             if ((!is_int($value) && !is_float($value)) || !is_finite($value)) {
                 throw new InvalidArgumentException("Expected a finite number at index $index");
             }
-            $value = $gradient ? \mc\gradient($value) : \mc\byte($value);
+            if (!$gradient && !\mc\is_byte($value)) {
+                throw new InvalidArgumentException("Expected a whole number in [0,255] at index $index");
+            }
+            $value = $gradient ? \mc\gradient($value) : (int) $value;
             if ($value !== 0) {
                 $entries[$index] = $value;
             }

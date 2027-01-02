@@ -63,7 +63,7 @@ foreach (['layer', 'predict', 'forward', 'backward', 'update', 'train', 'average
 }
 $r = bench('train', '--epochs=2', '--target=0', '--whole', '--optimizer=sgd')['sample'];
 checkBench($r['work']['target_reached'] === false && $r['peak_scope'] === 'process', 'epoch limit');
-$r = bench('train', '--target=255', '--epochs=2', '--optimizer=rmsprop')['sample'];
+$r = bench('train', '--target=65025', '--epochs=2', '--optimizer=rmsprop')['sample'];
 checkBench($r['work']['target_reached'] && $r['work']['epochs'] === 1, 'early stopping');
 $r = bench('train', '--width=2', '--samples=3', '--pairs=5');
 checkBench(count($r['raw']['AA']) === 5 && count($r['raw']['AB']) === 5, 'pair count');

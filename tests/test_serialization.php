@@ -128,22 +128,25 @@ try {
     $sparse = new Network('M', [new Layer('L', [4 => $a, 10 => $b])]);
     verify(Network::Load($sparse->Json())->toArray() === roundTrip($sparse)->toArray(), 'Sparse cells');
     $single = new Layer('L', [new Cell('C', [1])]);
-    roundTrip(new Network('D', array_map(fn() => new Layer('L', [new Cell('C', [1])]), range(1, 256))), [0.5]);
+    roundTrip(new Network('D', array_map(fn() => new Layer('L', [new Cell('C', [1])]), range(1, 256))), [1]);
     roundTrip(new Network('M', [$single, new Layer('B', [new Cell('X', [1])])]));
     roundTrip(new Network('chunk', [new Layer('L', [new Cell('C', array_fill(0, 2050, 128))])]));
-    $keyed = new Network('M', [new Layer('L', [
-        new Cell('A', [1 => 1, 0 => 2, -3 => 4, '01' => 5]),
+    reject(fn() => Network::fromArray(['name' => [1], 'layers' => [$single->toArray()]]), 'invalid network name');
+    reject(fn() => Layer::fromArray(['name' => 'L', 'cells' => 5]), 'invalid cell collection');
+    reject(fn() => Cell::fromArray(['dna' => ['x' => 1]] + $a->toArray()), 'keyed JSON DNA');
+    $dense = new Network('0', [new Layer('0', [
+        new Cell('0', [1, 2, 4, 5]),
         new Cell('B', [0, 255, 1, 254]),
     ])]);
-    roundTrip($keyed);
+    roundTrip($dense, [1, 0, 1, 0]);
     $warning = convertModel('round.nina', 'export file.json', 'json', true);
     verify($warning === '', 'Unexpected conversion warning');
     convertModel('export file.json', 'new.nina', 'nina', true);
-    verify($serializer->load('new.nina')->toArray() === $keyed->toArray(), 'Conversion precision');
+    verify($serializer->load('new.nina')->toArray() === $dense->toArray(), 'Conversion precision');
     convertModel('new.nina', './new.nina', 'json', false, true);
     convertModel('new.nina', 'export file.json', 'json', false);
     $before = file_get_contents('new.nina');
-    file_put_contents('bad.json', str_replace('"relu"', '"unknown"', $keyed->Json()));
+    file_put_contents('bad.json', str_replace('"relu"', '"unknown"', $dense->Json()));
     convertModel('bad.json', 'new.nina', 'nina', false, true);
     verify(file_get_contents('new.nina') === $before, 'Damaged destination');
     $custom = new Cell('C', [1], new class extends ReLU {});
@@ -171,20 +174,20 @@ try {
         reject(fn() => Cell::fromArray(['bias' => $invalid] + $valid), 'invalid JSON bias');
         reject(fn() => Cell::fromArray(['shift' => $invalid] + $valid), 'invalid JSON shift');
     }
-    $withKeys = new Network('N', [new Layer('L', [
-        new Cell('A', [-1 => 1, '01' => 128], null, 0, 30), new Cell('B', [1, 255], null, 255, 4)
+    $shifted = new Network('N', [new Layer('L', [
+        new Cell('A', [1, 128], null, 0, 30), new Cell('B', [1, 255], null, 255, 4)
     ])]);
-    $copy = roundTrip($withKeys);
+    $copy = roundTrip($shifted);
     verify($copy->GetLayer(0)->GetCell(0)->getBias() === 0, 'Zero bias');
     convertModel('round.nina', 'bias.json', 'json', true);
     convertModel('bias.json', 'bias.nina', 'nina', true);
-    verify($serializer->load('bias.nina')->toArray() === $withKeys->toArray(), 'Bias conversion');
+    verify($serializer->load('bias.nina')->toArray() === $shifted->toArray(), 'Bias conversion');
     foreach ([[0, 'NIMG'], [4, "\1"], [5, "\0"], [5, "\2"], [6, "\1"], [8, pack('V', 0)],
         [12, pack('V', -1)], [16, ' '], [22, pack('V', 0)], [31, "\5"], [32, "\4"],
         [32, chr(2 | (31 << 2))], [33, pack('V', -1)], [46, "\0"]] as [$pos, $bytes]) {
         $bad(withCrc(substr_replace($body, $bytes, $pos, strlen($bytes))));
     }
-    foreach ([[0, '1', '1'], [0, '0', '1'], [0, '-0', '1'], [0, '01', '1'], [1, '2', 'x'],
+    foreach ([[1, 'a', 'b'], [0, '1', '1'], [0, '0', '1'], [0, '-0', '1'], [0, '01', '1'], [1, '2', 'x'],
         [0, '9223372036854775808', '1'], [2, 'x', 'y']] as [$type, $first, $second]) {
         $dna = '';
         foreach ([$first, $second] as $key) {

@@ -12,7 +12,6 @@ use mc\nina\exception\ComputationException;
 use mc\nina\exception\SerializationException;
 use mc\nina\exception\NetworkException;
 use mc\nina\exception\LayerException;
-use function mc\byte;
 use function mc\adjust_weight;
 use function mc\saturate;
 
@@ -56,7 +55,7 @@ class Cell
         if ($shift < 0 || $shift > 30) {
             throw ValidationException::outOfRange('shift', $shift, 0, 30);
         }
-        if (empty(trim($name))) {
+        if (trim($name) === '') {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
         }
 
@@ -77,10 +76,6 @@ class Cell
      */
     public static function Create(string $name, int $size, int $value = 0, ?ActivationFunction $activationFunction = null, int $bias = 0): Cell
     {
-        if (empty(trim($name))) {
-            throw ValidationException::invalidValue('name', $name, 'non-empty string');
-        }
-
         if ($size <= 0) {
             throw ValidationException::outOfRange('size', $size, 1);
         }
@@ -123,7 +118,7 @@ class Cell
      */
     public function GetValue(int $index): int
     {
-        if ($index < 0 || $index >= \count($this->dna) || !isset($this->dna[$index])) {
+        if (!isset($this->dna[$index])) {
             throw ValidationException::outOfRange('index', $index, 0, \count($this->dna) - 1);
         }
         return $this->dna[$index];
@@ -193,10 +188,6 @@ class Cell
     private function checkInputSize(int $inputSize): void
     {
         $dnaSize = \count($this->dna);
-        if ($inputSize === 0) {
-            throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
-        }
-
         if ($inputSize !== $dnaSize) {
             throw ValidationException::invalidArraySize(
                 'input_values',
@@ -208,7 +199,7 @@ class Cell
 
     private static function validateInputs(array $values, string $field = 'input_values'): array
     {
-        if ($field !== 'dna' && !array_is_list($values)) {
+        if (!array_is_list($values)) {
             throw ValidationException::invalidValue($field, 'non-list', 'dense list');
         }
         $normalized = [];
@@ -220,11 +211,18 @@ class Cell
                 $normalized[$i] = saturate($value);
                 continue;
             }
+            if ($field === 'input_values') {
+                if (!\mc\is_byte($value)) {
+                    throw ValidationException::invalidValue("input_values[$i]", $value, 'whole number in [0,255]');
+                }
+                $normalized[] = (int) $value;
+                continue;
+            }
             if (!is_numeric($value)) {
                 $shown = is_scalar($value) ? $value : get_debug_type($value);
                 throw ValidationException::invalidValue("{$field}[{$i}]", $shown, 'numeric', 'got ' . gettype($value));
             }
-            $normalized[$i] = $field === 'gradients' ? \mc\gradient(+$value) : byte($value);
+            $normalized[$i] = \mc\gradient(+$value);
         }
         return $normalized;
     }
@@ -251,15 +249,12 @@ class Cell
     /** Sparse entries and dense lists share the same coordinate arithmetic. */
     private function dotProduct(array $numeric): int
     {
-        if (!array_is_list($this->dna)) {
-            throw NetworkException::incompatibleOperation('dot product', 'Expected a dense weight list');
-        }
         $result = 0;
         $zero = $this->zeroPoint();
         foreach ($numeric as $i => $value) {
             $result += $value * ($this->dna[$i] - $zero);
         }
-        return \mc\wide_int($this->bias + \mc\rounded_div(\mc\wide_int($result), 1 << $this->shift));
+        return $this->bias + \mc\rounded_div($result, 1 << $this->shift);
     }
 
     /**
@@ -399,10 +394,10 @@ class Cell
 
     public static function fromArray(array $data): self
     {
-        if (!isset($data['name']) || !isset($data['dna'])) {
+        if (!is_string($data['name'] ?? null) || trim($data['name']) === '' || !isset($data['dna'])) {
             throw SerializationException::invalidFormat(
                 'Cell JSON with name and dna fields',
-                'JSON missing required fields'
+                'invalid or missing name or DNA'
             );
         }
 
@@ -416,8 +411,8 @@ class Cell
         if (!is_int($bias) || $bias < 0 || $bias > \mc\MAX_WEIGHT) {
             throw SerializationException::invalidFormat('byte', 'invalid bias');
         }
-        if (!is_array($data['dna']) || !$data['dna']) {
-            throw SerializationException::invalidFormat('non-empty byte array', 'invalid DNA');
+        if (!is_array($data['dna']) || !$data['dna'] || !array_is_list($data['dna'])) {
+            throw SerializationException::invalidFormat('non-empty byte list', 'invalid DNA');
         }
         foreach ($data['dna'] as $weight) {
             if (!is_int($weight) || $weight < 0 || $weight > \mc\MAX_WEIGHT) {
@@ -597,16 +592,12 @@ class Cell
         }
 
         // Keep a byte per weight without retaining the PHP array across an in-place write.
-        if (array_is_list($this->dna)) {
-            $before = '';
-            for ($i = 0, $n = count($this->dna); $i < $n; $i += 4096) {
-                $before .= pack('C*', ...($n <= 4096 ? $this->dna : array_slice($this->dna, $i, 4096)));
-            }
-        } else {
-            $before = $this->dna;
+        $before = '';
+        for ($i = 0, $n = count($this->dna); $i < $n; $i += 4096) {
+            $before .= pack('C*', ...($n <= 4096 ? $this->dna : array_slice($this->dna, $i, 4096)));
         }
         return function () use ($before, $bias): void {
-            $this->dna = is_string($before) ? array_values(unpack('C*', $before)) : $before;
+            $this->dna = array_values(unpack('C*', $before));
             $this->bias = $bias;
             $this->invalidateForward();
         };
@@ -648,7 +639,7 @@ class Cell
             throw ValidationException::invalidArraySize('deltas', count($deltas), count($this->dna));
         }
         // Validate the whole row before the first write, without copying unshared DNA.
-        if (!array_is_list($deltas) || !array_is_list($this->dna)) {
+        if (!array_is_list($deltas)) {
             throw ValidationException::invalidValue('deltas', 'invalid entry', 'dense numeric list');
         }
         foreach ($deltas as $delta) {
@@ -694,8 +685,8 @@ class Cell
     public function toArray(): array
     {
         $data = ['format' => $this->signed ? \mc\SIGNED_MODEL_FORMAT : \mc\MODEL_FORMAT,
-            'name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
-        $data['bias'] = $this->bias;
+            'name' => $this->GetName(), 'dna' => $this->GetDna(), 'activation' => $this->GetActivationFunction()->getName()];
+        $data['bias'] = $this->getBias();
         $data['shift'] = $this->shift;
         return $data;
     }

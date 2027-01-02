@@ -64,7 +64,7 @@ class Trainer
     }
 
     /**
-     * Compute Euclidean distance after zero-padding the shorter vector.
+     * Compute Euclidean distance between equally sized byte vectors.
      *
      * @throws TrainingException If evaluation fails.
      */
@@ -79,12 +79,13 @@ class Trainer
             }
             $calculated = $network->Calculate($input);
 
-            if (\count($calculated) < \count($expected)) {
-                $calculated = \array_pad($calculated, \count($expected), 0);
+            if (!array_is_list($expected) || count($expected) !== count($calculated)) {
+                throw new \InvalidArgumentException('Expected a target list matching the output width');
             }
-
-            if (\count($calculated) > \count($expected)) {
-                $expected = \array_pad($expected, \count($calculated), 0);
+            foreach ($expected as $value) {
+                if (!\mc\is_byte($value)) {
+                    throw new \InvalidArgumentException('Targets must be whole numbers in [0,255]');
+                }
             }
 
             $result = euclidean_distance($calculated, $expected);
@@ -156,7 +157,7 @@ class Trainer
     }
 
     /**
-     * Check the shape of every pair and select by mean distance over up to eight initial pairs.
+     * Select by mean distance over the entire batch.
      *
      * @param array $samples Pairs [$input, $target] or records with input and target keys.
      * @throws TrainingException For empty or malformed data or failed evaluation.
@@ -169,30 +170,27 @@ class Trainer
 
         $pairs = [];
         foreach ($samples as $index => $sample) {
-            if (isset($sample['input']) && isset($sample['target'])) {
-                $pairs[] = [$sample['input'], $sample['target']];
-            } elseif (isset($sample[0]) && isset($sample[1])) {
-                $pairs[] = [$sample[0], $sample[1]];
-            } else {
+            $input = is_array($sample) ? ($sample['input'] ?? $sample[0] ?? null) : null;
+            $target = is_array($sample) ? ($sample['target'] ?? $sample[1] ?? null) : null;
+            if ((!is_string($input) && !is_array($input)) || (!is_string($target) && !is_array($target))) {
                 throw TrainingException::invalidTrainingData("Invalid sample format at index {$index}");
             }
+            $pairs[] = [$input, $target];
         }
 
-        $screeningPairs = array_slice($pairs, 0, 8);
-
-        $evaluateSubset = function (Network $net, array $evalPairs): float {
+        $evaluate = static function (Network $net) use ($pairs): float {
             $totalScore = 0.0;
-            foreach ($evalPairs as [$in, $exp]) {
+            foreach ($pairs as [$in, $exp]) {
                 $totalScore += self::Test($net, $in, $exp);
             }
-            return $totalScore / count($evalPairs);
+            return $totalScore / count($pairs);
         };
 
         $best = $this->best_network;
-        $bestScore = $evaluateSubset($best, $screeningPairs);
+        $bestScore = $evaluate($best);
 
         foreach ($this->networks as $network) {
-            $score = $evaluateSubset($network, $screeningPairs);
+            $score = $evaluate($network);
             if ($score < $bestScore) {
                 $best = $network;
                 $bestScore = $score;

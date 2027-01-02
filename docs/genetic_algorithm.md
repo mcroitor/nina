@@ -29,7 +29,6 @@ echo json_encode($t->getBestNetwork()->Calculate([2])), PHP_EOL;
 has distance zero. Equal scores preserve the current winner.
 
 `TrainBatch()` accepts `[input, target]` or `input`/`target` records. It scores
-the mean distance over **only the first eight pairs** or all pairs if fewer.
-Both training methods regenerate the population
-from the winner. See [Trainer](../src/mc/nina/trainer.php) and
-[earlier versions](genetic_algorithm-float.md).
+the mean distance over every pair. Both inputs and targets must match
+the model dimensions. Both training methods regenerate the population
+from the winner. See [Trainer](../src/mc/nina/trainer.php).

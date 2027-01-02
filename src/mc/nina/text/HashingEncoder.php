@@ -50,6 +50,10 @@ final readonly class HashingEncoder implements TextEncoder
             foreach ($counts as $index => $count) {
                 $counts[$index] = \mc\byte(\mc\MAX_WEIGHT * $count / $norm);
             }
+        } else {
+            foreach ($counts as $index => $count) {
+                $counts[$index] = \mc\byte($count);
+            }
         }
         return new SparseVector($this->dimension, $counts);
     }

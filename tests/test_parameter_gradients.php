@@ -125,7 +125,7 @@ foreach ([[0, 1], [1, 3], [1, 1], [0, 0]] as $t) {
         checkByteChain($trainer, [2, 1], $t);
     }
 }
-$g = $trainer->computeGradients([1000, -1000], [0, 1]);
+$g = $trainer->computeGradients([232, 24], [0, 1]);
 closeEnough($trainer->lossFromLastForward([0, 1]), 89, 'S5 saturation');
 closeEnough($g[0][0][0], 232 * 255, 'S5 saturated derivative');
 $customLoss = new class extends CrossEntropy {
@@ -161,7 +161,7 @@ $hidden = new Layer('hidden', [
 ]);
 $last = new Layer('output', [new Cell('a', [1, 2, 3], $sm, 0), new Cell('b', [-1, 0, 1], $sm, -1)]);
 $manual = new Trainer(new Network('manual', [$hidden, $last]), new CrossEntropy(), 0.1);
-$cached = $manual->forwardPass([0.1, 0.2]);
+$cached = $manual->forwardPass([0, 0]);
 $hidden->GetCell(0)->setBias(25);
 $before = $last->Json();
 mustFail(fn() => $manual->backwardPass($cached, [1, 0]));
@@ -178,7 +178,7 @@ foreach ([1, 2, 3] as $batch) {
     ])]), new CrossEntropy(), 0.1);
     $actual = $make();
     $reference = $make();
-    $data = [[[1], [1, 0]], [[2], [0, 1]], [[-1], [1, 1]], [[0], [1, 1]], [[3], [0, 1]]];
+    $data = [[[1], [1, 0]], [[2], [0, 1]], [[255], [1, 1]], [[0], [1, 1]], [[3], [0, 1]]];
     $actual->trainBatch($data, 2, null, $batch);
     $layer = $reference->getNetwork()->GetLayer(0);
     for ($epoch = 0; $epoch < 2; ++$epoch) {

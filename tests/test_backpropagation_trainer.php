@@ -24,24 +24,7 @@ use \mc\unit\Test;
 use \mc\unit\Framework;
 
 // include tested classes
-include_once __DIR__ . "/../src/mc/lib.php";
-include_once __DIR__ . "/../src/mc/nina/exception/NinaException.php";
-include_once __DIR__ . "/../src/mc/nina/exception/ValidationException.php";
-include_once __DIR__ . "/../src/mc/nina/exception/ComputationException.php";
-include_once __DIR__ . "/../src/mc/nina/exception/NetworkException.php";
-include_once __DIR__ . "/../src/mc/nina/exception/TrainingException.php";
-include_once __DIR__ . "/../src/mc/nina/exception/SerializationException.php";
-include_once __DIR__ . "/../src/mc/nina/activation/ActivationFunction.php";
-include_once __DIR__ . "/../src/mc/nina/activation/Sigmoid.php";
-include_once __DIR__ . "/../src/mc/nina/activation/Tanh.php";
-include_once __DIR__ . "/../src/mc/nina/activation/ReLU.php";
-include_once __DIR__ . "/../src/mc/nina/loss/LossFunction.php";
-include_once __DIR__ . "/../src/mc/nina/loss/MeanSquaredError.php";
-include_once __DIR__ . "/../src/mc/nina/loss/CrossEntropy.php";
-include_once __DIR__ . "/../src/mc/nina/cell.php";
-include_once __DIR__ . "/../src/mc/nina/layer.php";
-include_once __DIR__ . "/../src/mc/nina/network.php";
-include_once __DIR__ . "/../src/mc/nina/BackpropagationTrainer.php";
+require_once __DIR__ . '/../src/autoload.php';
 
 use \mc\nina\BackpropagationTrainer;
 use \mc\nina\Network;
@@ -184,7 +167,7 @@ function test_backprop_trainer_forward_pass(): bool {
     $network = new Network("test_network", [$layer1, $layer2]);
     $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01);
     
-    $input = [1.0, 0.5];
+    $input = [1, 1];
     
     // Perform forward pass
     $output = $trainer->forwardPass($input);
@@ -227,7 +210,7 @@ function test_backprop_trainer_single_training(): bool {
     $network = Network::Create("test", 2, 2);
     $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5); // Higher learning rate for visible changes
     
-    $input = [0.5, 0.3];
+    $input = [1, 0];
     $expected = [8, 6];
     
     // Get initial weights

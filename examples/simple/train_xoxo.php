@@ -121,8 +121,6 @@ try {
         $bestAcc = evaluateMoveAccuracy($network, $TRAIN_DATA) / count($TRAIN_DATA);
 
         for ($gen = 1; $gen <= $maxGenerations; $gen++) {
-            // Trainer screens the first eight pairs. Rotate the subset across generations.
-            shuffle($pairs);
             $trainer->TrainBatch($pairs);
 
             // Periodically evaluate move accuracy

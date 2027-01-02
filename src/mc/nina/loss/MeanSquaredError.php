@@ -16,7 +16,7 @@ class MeanSquaredError implements LossFunction
             $error = (int) $value - (int) $target[$i];
             $sum += $error * $error;
         }
-        return \mc\saturate(rounded_div($sum, count($predicted)));
+        return rounded_div($sum, count($predicted));
     }
 
     public function derivative(array $predicted, array $target): array
@@ -40,8 +40,8 @@ class MeanSquaredError implements LossFunction
         return [
             'name' => 'Mean Squared Error',
             'abbreviation' => 'MSE',
-            'range' => [0, \mc\MAX_WEIGHT],
-            'formula' => 'min(255, round(sum((prediction - target)^2) / n))',
+            'range' => [0, \mc\MAX_WEIGHT ** 2],
+            'formula' => 'round(sum((prediction - target)^2) / n)',
             'derivative_formula' => 'round(2 * (prediction - target) / n)',
         ];
     }

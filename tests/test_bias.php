@@ -44,19 +44,11 @@ $t = new BackpropagationTrainer(new Network('n', [new Layer('L', [$cell])]), new
 $t->setClipNorm(2.5);
 $g = $t->computeParameterGradients([1], [0]);
 biasCheck($g['weights'] === [[[1]]] && $g['biases'] === [[1]], 'Joint norm');
-$large = $t->computeParameterGradients([1e200], [0]);
-biasCheck($large['weights'][0][0][0] === 0 && $large['biases'][0][0] === 2, 'Large input wraps before clipping');
-$t->setClipNorm(1e-15);
-$small = $t->computeParameterGradients([0], [1]);
-biasCheck($small['biases'][0][0] === 0, 'Small joint norm');
-$cell->setBias(257);
-$t->setClipNorm(1e-200);
-$tiny = $t->computeParameterGradients([0], [0]);
-biasCheck($tiny['biases'][0][0] === 0, 'Clipping below one byte');
-$tiny = $t->computeParameterGradients([1], [0]);
-foreach ([$tiny['biases'][0][0], $tiny['weights'][0][0][0]] as $component) {
-    biasCheck($component === 0, 'Joint clipping below one byte');
+foreach ([1e-200, 0.5, 0.99, NAN, INF] as $limit) {
+    biasReject(fn() => $t->setClipNorm($limit));
+    biasReject(fn() => $t->setClipValue($limit));
 }
+biasCheck($t->getClipNorm() === 2.5 && $t->getClipValue() === null, 'Rejected limits changed clipping');
 $cell->setBias(2);
 $t->setClipNorm(2.5);
 $t->setClipValue(3);

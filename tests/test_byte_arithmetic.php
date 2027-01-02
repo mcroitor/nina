@@ -96,7 +96,7 @@ $copy = Network::Load($net->Json());
 checkByte($net->toArray() === $copy->toArray(), 'JSON round trip');
 $dense = new BackpropagationTrainer($net, new MeanSquaredError(), 0.25);
 $sparse = new BackpropagationTrainer($copy, new MeanSquaredError(), 0.25);
-$input = new SparseVector(2, [0 => 257, 1 => 256]);
+$input = new SparseVector(2, [0 => 1, 1 => 0]);
 checkByte($net->calculateSparse($input) === [3], 'sparse dot product');
 $g = $dense->computeParameterGradients([1, 0], [5]);
 $sg = $sparse->computeSparseParameterGradients($input, [5]);

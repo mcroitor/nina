@@ -1,9 +1,8 @@
-# NiNa API — `experiment/char-signed`
+# NiNa API — `experiment/char`
 
 PHP 8.3+. Run each example separately from the repository root.
 The public classes below are in `mc\nina` unless a subnamespace is shown.
 The [quick start](../QUICKSTART.md) demonstrates a complete training step.
-The [historical reference](api-float.md) describes the floating-point implementation.
 
 ## Cell - Neuron
 
@@ -22,10 +21,10 @@ The constructor and DNA accessors always use stored bytes. Subtract `zeroPoint()
 | DNA and bias | Clamp integers to `[0, 255]`; reject out-of-range imports |
 | `applyDeltas()` | Add a rounded signed amount, then clamp; `+255` adds 255 |
 | `updateWeights()` | Multiply signed gradients by the negative learning rate, then apply deltas directly |
-| Network inputs | Modulo 256; `−1` becomes 255 |
+| Network inputs | Whole numbers in 0…255; strings and fractions are rejected |
 | `CalculateRaw()` | `bias + round(dot / 2^shift)` using a wide integer sum; constructor `shift` defaults to 0 |
 | `Calculate()` | Apply the activation to the scaled sum including bias |
-| MSE | Clamp the rounded mean of squared errors to 255 |
+| MSE | Rounded mean of squared errors, 0…65025 |
 
 `ForwardPass()` caches the inputs, sum and output. Read them with
 `getLastInputs()`, `getLastWeightedSum()` and `getLastActivation()`.
@@ -42,8 +41,8 @@ layer with zero weights and zero biases.
 `new Network($name, $layers)` accepts ordered layers. Match every subsequent
 cell's input width to the previous layer's output count. `Network::Create`
 builds equal-width square layers. `initializeWeights()` replaces DNA and
-resets biases to zero. `Calculate()` rejects empty lists, pads short dense inputs with
-zeros or discards excess values. `GetLayerSize()` counts first-layer cells;
+resets biases to zero. `Calculate()` requires an exact-width list of bytes.
+`GetLayerSize()` counts first-layer cells;
 `GetLayer(0)->GetCell(0)->GetSize()` gives the input width.
 
 Initializers return stored bytes. For signed cells, `initializeWeights()` uses
@@ -94,7 +93,9 @@ $trainer->backwardPass($p, [0, 1]);
 an optional optimizer (default SGD) and an optional schedule (default constant).
 Supply targets as lists of whole numbers from 0 to 255 matching the output width.
 Both batch methods validate every input and target before the first update.
-Dense batch inputs must be finite numeric lists of the exact input width.
+Dense inputs must be exact-width lists of whole numbers from 0 to 255.
+Scheduled rates must stay in `(0, 1]`. Both clipping limits accept `null` or
+a finite value of at least 1. `CrossEntropy::derivative()` returns Q16 integers.
 `targetLoss` must be `null` or a finite, non-negative number.
 `trainSingle()` returns the loss before the update. `trainBatch()` accepts
 `[input, target]` pairs and returns rounded epoch means. Only single-example
@@ -156,7 +157,7 @@ foreach (['none', 'l2'] as $mode) {
 ## Sparse prediction
 
 `vector\SparseVector` requires a positive dimension and zero-based integer
-indices in range. Finite numbers are converted to bytes; zeros are dropped.
+indices in range. Input values must be whole numbers in 0…255; zeros are dropped.
 `entries()` returns the sorted map, `nnz()` the number of entries, and
 `toDense()` allocates the full width. `fromDense()` requires a nonempty list.
 `Network::calculateSparse()` requires the exact input width and built-in
@@ -249,10 +250,9 @@ is a length followed by that many bytes. Fields occur in this order:
 1. Eight bytes `4E 49 4E 41 02 01 00 00`, layer count and network name.
 2. For each layer: name and cell count, then its cells in order.
 3. For each cell: name, one activation byte (1 ReLU, 2 Sigmoid, 3 Tanh,
-   4 Softmax), one flags byte and weight count. Bit 0 selects keyed DNA;
-   bit 1 must be set. The remaining bits encode `shift` in 0…30.
-4. Each weight occupies one byte. For keyed DNA, precede each value with
-   a key type byte (0 integer, 1 string) and a length-prefixed key string.
+   4 Softmax), one flags byte and weight count. Bit 0 must be clear; bit 1
+   must be set. Bits 2–6 encode `shift` and bit 7 indicates signed weights.
+4. DNA is a dense list of one-byte weights. Keyed DNA is rejected.
    The required bias byte follows the last weight of that cell.
 5. Four raw CRC32B bytes over the preceding data, followed by EOF.
 

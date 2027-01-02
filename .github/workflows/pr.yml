@@ -1,12 +1,15 @@
-name: NiNa PR
+name: NiNa checks
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main, 'experiment/**']
 
 permissions:
   contents: read
 
 concurrency:
-  group: nina-pr-${{ github.event.pull_request.number }}
+  group: nina-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,14 +25,15 @@ jobs:
         shell: bash
         run: |
           php -v
-          php -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);'
+          php -r 'exit(PHP_VERSION_ID >= 80300 && extension_loaded("gd") ? 0 : 1);'
           find src tests benchmarks tools examples -name '*.php' ! -path '*/fixtures/*' -print0 | xargs -0 -n1 php -l
           php demo_backpropagation.php
+          php tests/sample.php
+          php examples/letter_recognition/letter_recognition.php
           php examples/image_compression/test.php --full
           php examples/code_language_detection/test.php
           # Includes Softmax, cached derivatives, bias and serialization. Long D3/F4 runs stay separate.
           for test in tests/test_*.php; do
-            [[ "$test" == tests/test_performance.php ]] && continue
             echo "::group::$test"
             php -d error_reporting=-1 "$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
             # Старый тестовый фреймворк может вернуть 0 при ошибках.
@@ -43,6 +47,7 @@ jobs:
           echo "V1 и V2: passed — $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Базовая ревизия PR
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -50,6 +55,7 @@ jobs:
           persist-credentials: false
 
       - name: V3 и V4 — предварительные измерения
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           php benchmarks/compare-arithmetic.php baseline > reports/arithmetic.json
@@ -69,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: nina-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          name: nina-${{ github.run_id }}-${{ github.sha }}
           path: reports/*.json
           if-no-files-found: warn
           retention-days: 14

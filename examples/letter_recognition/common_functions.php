@@ -109,7 +109,7 @@ function createLetterC(): array {
 function createRandomSprite(int $inputSize): array {
     $sprite = [];
     for ($i = 0; $i < $inputSize; $i++) {
-        $sprite[] = (float)mt_rand(0, 1);
+        $sprite[] = mt_rand(0, 1);
     }
     return $sprite;
 }
@@ -120,8 +120,8 @@ function createRandomSprite(int $inputSize): array {
 function addNoise(array $pattern, float $noiseLevel = 0.1): array {
     $noisy = [];
     foreach ($pattern as $pixel) {
-        $noise = (mt_rand() / mt_getrandmax() - 0.5) * 2 * $noiseLevel;
-        $noisy[] = max(0, min(1, $pixel + $noise));
+        $flip = mt_rand() / (mt_getrandmax() + 1) < $noiseLevel;
+        $noisy[] = (int) $pixel ^ (int) $flip;
     }
     return $noisy;
 }
@@ -544,7 +544,7 @@ function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Net
                     throw new RuntimeException("Несовместимая ширина слоя $i");
                 }
                 foreach ($layer->cellsInOrder() as $cell) {
-                    if ($cell->GetSize() !== $width ||
+                    if (!$cell->signed || $cell->GetSize() !== $width ||
                         $cell->GetActivationFunction()->getName() !== $type) {
                         throw new RuntimeException("Несовместимый нейрон слоя $i");
                     }
@@ -558,20 +558,25 @@ function createOrLoadNetwork(array $config, string $modelFilename): \mc\nina\Net
         }
     }
     
-    // Создаем новую модель с заданной функцией активации и инициализацией весов Xavier
+    // Binary pixels feed signed weights. Start the Sigmoid at its midpoint.
     echo "🆕 Создание новой модели...\n";
     $layers = [];
     foreach ($sizes as $i => $size) {
         $fn = $i === count($sizes) - 1 ? new \mc\nina\activation\Sigmoid() : $activation;
         $cells = [];
         for ($j = 0; $j < $size; ++$j) {
-            $cells[] = Cell::Create("c{$i}_$j", $inputSize, 0, $fn);
+            $weights = array_fill(0, $inputSize, 0);
+            if ($i < count($sizes) - 1) {
+                foreach ($weights as $k => $_) {
+                    $weights[$k] = mt_rand(-3, 3);
+                }
+            }
+            $cells[] = Cell::fromSignedWeights("c{$i}_$j", $weights, $fn, bias: 128, shift: $i ? 7 : 0);
         }
         $layers[] = new Layer("layer_$i", $cells);
         $inputSize = $size;
     }
     $network = new Network($model['name'], $layers);
-    $network->initializeWeights(new \mc\nina\initializer\XavierInitializer());
     echo "✅ Новая модель создана!\n\n";
     
     return $network;

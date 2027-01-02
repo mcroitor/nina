@@ -1,4 +1,4 @@
-# NiNa documentation: `experiment/char-signed`
+# NiNa documentation: `experiment/char`
 
 Start with [one training step](../QUICKSTART.md) or the [Russian guide](ru/index.md).
 Run examples separately from the repository root using PHP CLI 8.3+.
@@ -17,6 +17,5 @@ Run examples separately from the repository root using PHP CLI 8.3+.
 
 ## Earlier versions
 
-Files ending in `-float.md` document older experiments. Start with the
-[old API](api-float.md) or [old tutorial](quickstart-float.md) when comparing
-models. The [roadmap](ru/roadmap/README.md) contains version-specific proposals.
+The floating-point guides remain in Git: `git show fcc8982:docs/api-float.md`.
+The [roadmap](ru/roadmap/README.md) contains version-specific proposals.

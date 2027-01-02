@@ -5,7 +5,7 @@ if (PHP_VERSION_ID < 80300) {
 }
 
 define('NINA_BASE_DIR', __DIR__);
-define('NINA_VERSION', '1.5.0');
+define('NINA_VERSION', '2.0.0-dev');
 define('NINA_AUTHOR', 'Mihail Croitor');
 
 spl_autoload_register(static function (string $className): void {
@@ -22,7 +22,6 @@ spl_autoload_register(static function (string $className): void {
 require_once NINA_BASE_DIR . '/mc/lib.php';
 
 // Keep the original eager loading contract, including lowercase filenames on Linux.
-// BackpropagationTrainer also loads the optimizers and learning rate schedules.
 (static function (): void {
     foreach ([
         'activation/ActivationFunction',
@@ -34,12 +33,12 @@ require_once NINA_BASE_DIR . '/mc/lib.php';
         'loss/LossFunction', 'loss/MeanSquaredError', 'loss/CrossEntropy',
         'initializer/Initializer', 'initializer/FanInitializer', 'initializer/RandomUniformInitializer',
         'initializer/XavierInitializer', 'initializer/HeInitializer',
+        'optimizer/Optimizer', 'optimizer/AbstractOptimizer', 'optimizer/SGD', 'optimizer/Adam', 'optimizer/RMSprop',
+        'schedule/LearningRateSchedule', 'schedule/ConstantSchedule', 'schedule/StepDecaySchedule',
+        'schedule/ExponentialSchedule', 'schedule/PlateauSchedule',
         'predictor', 'trainer', 'BackpropagationTrainer',
     ] as $file) {
-        $path = NINA_BASE_DIR . '/mc/nina/' . $file . '.php';
-        if (is_file($path)) {
-            require_once $path;
-        }
+        require_once NINA_BASE_DIR . '/mc/nina/' . $file . '.php';
     }
 
     foreach ([

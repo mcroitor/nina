@@ -101,7 +101,7 @@ try {
         'os' => php_uname('s') . ' ' . php_uname('r') . ' ' . php_uname('m'),
         'cpu' => getenv('NINA_CPU') ?: getenv('PROCESSOR_IDENTIFIER') ?: 'unknown',
         'jit' => opcache_get_status_if_available(), 'memory_limit' => ini_get('memory_limit'),
-        'seed' => 97, 'energy_J_per_1000' => null, 'activation' => 'ReLU', 'bias' => 0.125,
+        'seed' => 97, 'energy_J_per_1000' => null, 'activation' => 'ReLU', 'bias' => 1,
     ];
     foreach ([[4096, 3], [4096, 32], [16384, 32], [4096, 32, 3]] as $shape) {
         $report['results'][] = scenario($shape);

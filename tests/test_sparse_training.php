@@ -77,7 +77,7 @@ function checkSparseChain(Trainer $t, SparseVector $x, array $g): void
 }
 
 $dense = $sparse = [];
-foreach ([[2 => 1], [], [0 => -1], [2 => 2, 1 => 0.5], [1 => 1]] as $i => $values) {
+foreach ([[2 => 1], [], [0 => 255], [2 => 2, 1 => 1], [1 => 1]] as $i => $values) {
     $input = new SparseVector(3, $values);
     $target = [$i % 2, 1 - $i % 2];
     $dense["item$i"] = [$input->toDense(), $target];
@@ -119,7 +119,7 @@ foreach ([new MeanSquaredError(), new CrossEntropy()] as $loss) {
                 }
                 verify($a->trainBatch($dense, 2, null, $batch) === $b->trainSparseBatch($sparse, 2, null, $batch), 'ST-B schedule');
                 $compare();
-                verify(count($b->trainSparseBatch($sparse, 3, 255, $batch)) === 1, 'ST-B early stop');
+                verify(count($b->trainSparseBatch($sparse, 3, 65025, $batch)) === 1, 'ST-B early stop');
             }
         }
     }

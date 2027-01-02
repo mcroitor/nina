@@ -1,7 +1,7 @@
 # NiNa - Neural Network Library for PHP
 
-> **`experiment/char-signed`**: `Cell::fromSignedWeights()` supports weights
-> from −128 to 127 stored as bytes. Bias, activations and MSE remain in 0…255.
+> **`experiment/char`**: `Cell::fromSignedWeights()` supports weights
+> from −128 to 127 stored as bytes. Bias and activations are bytes. MSE ranges from 0 to 65025.
 > Inputs are bytes. Dot products and signed gradients use 64-bit PHP integers.
 > See the [API](docs/api.md) and [правила арифметики](docs/byte-arithmetic.md).
 > [Сравнение четырёх версий](benchmarks/char-signed.md): accuracy, convergence, time, memory and model size.
@@ -41,12 +41,21 @@ require_once __DIR__ . '/src/autoload.php';
 use mc\nina\Network;
 use mc\nina\BackpropagationTrainer;
 use mc\nina\loss\MeanSquaredError;
-use mc\nina\optimizer\Adam;
+use mc\nina\initializer\RandomUniformInitializer;
 
-$network = Network::Create('classifier', 2, 4);
-$network->initializeWeights(new RandomUniformInitializer());
-$trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 1, new Adam());
+$network = Network::Create('demo', 1, 4);
+$network->initializeWeights(new RandomUniformInitializer(1, 3));
+$trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5);
+$input = [1, 0, 0, 0];
+$target = [20, 40, 60, 80];
+$before = $trainer->trainSingle($input, $target);
+$after = $trainer->getLossFunction()->calculate($network->Calculate($input), $target);
+echo "MSE: $before -> $after\n";
 ```
+
+The first step reduces MSE for every initialization in this range. With unscaled
+ReLU layers, large positive sums saturate at 255 and block the gradient.
+Choose the weight range and `shift` for the input magnitude and layer width.
 
 ---
 
@@ -132,7 +141,9 @@ php tests/test_parameter_gradients.php
 php tests/test_sparse_training.php
 ```
 
-Some historical tests and examples still expect floating-point models.
+Run `php tests/test_learning_progress.php` to verify the installation snippet,
+loss curves and learning rate schedules. `php tests/sample.php` trains and
+reloads a small JSON model in memory. The chess tests require `ext-gd`.
 
 ---
 
@@ -161,6 +172,7 @@ nina/
 │           ├── loss/       # MSE and Cross-Entropy loss functions
 │           ├── optimizer/  # SGD, Adam, RMSprop optimizers
 │           ├── schedule/   # Learning rate decay schedules
+│           ├── serialization/ # Binary models and file I/O
 │           ├── text/       # Byte n-grams and feature hashing
 │           └── vector/     # Sparse input vectors
 └── tests/                  # Automated unit and integration test suites
@@ -169,6 +181,11 @@ nina/
 ---
 
 ## Last Changes
+
+### 2.0.0-dev
+
+Byte parameters, signed weights, NINA 2.1/2.2 and strict input widths.
+See the [migration notes](CHANGELOG.md) before upgrading from 1.x.
 
 ### 1.5.0
 

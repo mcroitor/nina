@@ -126,7 +126,7 @@ function main(array $args): void
     if (!$mode || $mode === '--help') {
         echo "php benchmarks/run.php train|predict|layer|forward|backward|update|average|diagnose|cow\n";
         echo "  [--width=N --depth=N --samples=N --epochs=N --batch=N --seed=N --rate=F]\n";
-        echo "  [--optimizer=adam|sgd|rmsprop --l1=F --l2=F --clip=F --target=F --strings]\n";
+        echo "  [--optimizer=adam|sgd|rmsprop --l1=F --l2=F --clip=F --target=F --strings (update only)]\n";
         echo "  [--pairs=5 --against=BASE_ROOT --whole --energy --quantum=MICROJOULES --out=FILE]\n";
         echo "  [--format=json|table] (default: json)\n";
         return;
@@ -172,7 +172,8 @@ function main(array $args): void
             throw new \InvalidArgumentException("Invalid option: $arg");
         }
     }
-    if (($base && !$pairs) || ($pairs && $mode === 'diagnose') || ($cfg['target'] !== null && $mode !== 'train')
+    if (($cfg['strings'] && $mode !== 'update') || ($cfg['clip'] !== null && $cfg['clip'] < 1)
+        || ($base && !$pairs) || ($pairs && $mode === 'diagnose') || ($cfg['target'] !== null && $mode !== 'train')
         || ($cfg['energy'] && in_array($mode, ['cow','diagnose'], true))) {
         throw new \InvalidArgumentException('Incompatible options; see benchmarks/README.md');
     }

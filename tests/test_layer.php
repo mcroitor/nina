@@ -239,7 +239,7 @@ function test_layer_mixed_activations(): bool {
     
     $layer = new Layer("mixed_layer", $cells);
     
-    $input = [-1.0, 1.0]; // Negative and positive values
+    $input = [255, 1];
     $output = $layer->Calculate($input);
     
     $result = Assert::Equal(255, $output[0]) && $result;
@@ -300,7 +300,7 @@ function test_layer_large_size(): bool {
     $result = Assert::Equal($size, $layer->GetSize()) && $result;
     
     // Test that we can calculate with large layer
-    $input = array_fill(0, $size, 0.1); // All 0.1
+    $input = array_fill(0, $size, 1);
     $output = $layer->Calculate($input);
     
     $result = Assert::Equal($size, count($output)) && $result;

@@ -34,15 +34,6 @@ class Predictor{
             $values = string2array($input);
             $result = $this->network->Calculate($values);
 
-            foreach ($result as $index => $value) {
-                if (!is_finite($value)) {
-                    throw ComputationException::invalidNumericalValue(
-                        $value,
-                        "prediction result at index {$index}"
-                    );
-                }
-            }
-
             return array2string($result);
         } catch (ComputationException $e) {
             throw $e;

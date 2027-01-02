@@ -2,17 +2,6 @@
 
 namespace mc\nina;
 
-include_once __DIR__ . '/optimizer/Optimizer.php';
-include_once __DIR__ . '/optimizer/AbstractOptimizer.php';
-include_once __DIR__ . '/optimizer/SGD.php';
-include_once __DIR__ . '/optimizer/Adam.php';
-include_once __DIR__ . '/optimizer/RMSprop.php';
-include_once __DIR__ . '/schedule/LearningRateSchedule.php';
-include_once __DIR__ . '/schedule/ConstantSchedule.php';
-include_once __DIR__ . '/schedule/StepDecaySchedule.php';
-include_once __DIR__ . '/schedule/ExponentialSchedule.php';
-include_once __DIR__ . '/schedule/PlateauSchedule.php';
-
 use mc\nina\exception\ValidationException;
 use mc\nina\exception\TrainingException;
 use mc\nina\exception\ComputationException;
@@ -25,7 +14,6 @@ use mc\nina\optimizer\Optimizer;
 use mc\nina\optimizer\BiasAwareOptimizer;
 use mc\nina\optimizer\CheckpointableOptimizer;
 use mc\nina\optimizer\SGD;
-use function mc\byte;
 use function mc\rounded_div;
 use function mc\wide_int;
 use mc\nina\schedule\LearningRateSchedule;
@@ -86,7 +74,7 @@ class BackpropagationTrainer
     /** Alias of getNetwork(). */
     public function getTrainedNetwork(): Network
     {
-        return $this->network;
+        return $this->getNetwork();
     }
 
     public function getLossFunction(): LossFunction
@@ -112,6 +100,12 @@ class BackpropagationTrainer
 
     private function assignLearningRate(float $learningRate): void
     {
+        $this->learningRate = self::validatedRate($learningRate);
+        $this->initialLearningRate = $learningRate;
+    }
+
+    private static function validatedRate(float $learningRate): float
+    {
         if (!is_finite($learningRate)) {
             throw ValidationException::invalidValue(
                 'learningRate',
@@ -135,8 +129,7 @@ class BackpropagationTrainer
             );
         }
 
-        $this->learningRate = $learningRate;
-        $this->initialLearningRate = $learningRate;
+        return $learningRate;
     }
 
     public function getOptimizer(): Optimizer
@@ -187,11 +180,11 @@ class BackpropagationTrainer
         $this->lrSchedule->reset();
     }
 
-    /** Positive absolute gradient limit, or null to disable. */
+    /** Absolute gradient limit of at least one integer unit, or null to disable. */
     public function setClipValue(?float $clipValue): void
     {
-        if ($clipValue !== null && ($clipValue <= 0.0 || !is_finite($clipValue))) {
-            throw ValidationException::invalidValue('clipValue', $clipValue, 'positive finite float or null');
+        if ($clipValue !== null && ($clipValue < 1.0 || !is_finite($clipValue))) {
+            throw ValidationException::invalidValue('clipValue', $clipValue, 'finite value >= 1 or null');
         }
         $this->clipValue = $clipValue;
     }
@@ -204,8 +197,8 @@ class BackpropagationTrainer
     /** Positive Euclidean norm limit per cell, or null to disable. */
     public function setClipNorm(?float $clipNorm): void
     {
-        if ($clipNorm !== null && ($clipNorm <= 0.0 || !is_finite($clipNorm))) {
-            throw ValidationException::invalidValue('clipNorm', $clipNorm, 'positive finite float or null');
+        if ($clipNorm !== null && ($clipNorm < 1.0 || !is_finite($clipNorm))) {
+            throw ValidationException::invalidValue('clipNorm', $clipNorm, 'finite value >= 1 or null');
         }
         $this->clipNorm = $clipNorm;
     }
@@ -283,9 +276,6 @@ class BackpropagationTrainer
             }
 
             $numLayers = $this->network->GetNrLayers();
-            if ($numLayers === 0) {
-                throw NetworkException::invalidArchitecture('network has no layers');
-            }
 
             $currentInput = $input;
 
@@ -293,22 +283,9 @@ class BackpropagationTrainer
                 $layer = $this->network->GetLayer($layerIndex);
                 $numCells = $layer->GetSize();
 
-                if ($numCells === 0) {
-                    throw NetworkException::invalidArchitecture("layer {$layerIndex} has no cells");
-                }
-
-                // Only external dense inputs need resizing. Network checks adjacent layers.
                 if ($currentInput instanceof SparseVector) {
                     $currentInput = Cell::forwardSparseForTraining($layer, $currentInput);
                     continue;
-                }
-                if ($layerIndex === 0) {
-                    $expectedSize = $layer->GetCell(0)->GetSize();
-                    if (count($currentInput) < $expectedSize) {
-                        $currentInput = array_pad($currentInput, $expectedSize, 0);
-                    } elseif (count($currentInput) > $expectedSize) {
-                        $currentInput = array_slice($currentInput, 0, $expectedSize);
-                    }
                 }
 
                 $currentInput = $layer->forwardPassForTraining($currentInput, $layerIndex);
@@ -448,7 +425,7 @@ class BackpropagationTrainer
                     throw TrainingException::invalidTrainingData("Expected dense input of width $dimension at $index");
                 }
                 foreach ($input as $i => $value) {
-                    if (!is_numeric($value) || !is_finite((float) $value)) {
+                    if (!\mc\is_byte($value)) {
                         throw TrainingException::invalidTrainingData("Invalid input at example $index, index $i");
                     }
                 }
@@ -559,6 +536,10 @@ class BackpropagationTrainer
         if ($output && $this->fusedOutput) {
             return $gradient;
         }
+        // Match the fused CE gradient's 255 units, rounding only after the chain rule.
+        $fixed = $output && $this->lossFunction instanceof CrossEntropy;
+        $scale = $fixed ? \mc\FIXED_ONE : 1;
+        $gain = $fixed ? \mc\MAX_WEIGHT : 1;
         $group = $deltas = [];
         for ($i = 0; $i < $layer->GetSize(); ++$i) {
             $cell = $layer->GetCell($i);
@@ -570,9 +551,10 @@ class BackpropagationTrainer
                     $y = $cell->getLastActivation();
                     $slope = rounded_div(\mc\FIXED_ONE * $y * (\mc\MAX_WEIGHT - $y)
                         * ($activation === activation\Tanh::class ? 2 : 1), \mc\MAX_WEIGHT * \mc\LOGIT_SCALE);
-                    $deltas[$i] = rounded_div(wide_int($gradient[$i] * $slope), \mc\FIXED_ONE);
+                    $deltas[$i] = rounded_div(wide_int($gradient[$i] * $slope * $gain), \mc\FIXED_ONE * $scale);
                 } else {
-                    $deltas[$i] = wide_int($gradient[$i] * $cell->getActivationDerivative());
+                    $delta = wide_int($gradient[$i] * $cell->getActivationDerivative());
+                    $deltas[$i] = $fixed ? rounded_div(wide_int($delta * $gain), $scale) : $delta;
                 }
             }
         }
@@ -580,8 +562,8 @@ class BackpropagationTrainer
         $dot = 0;
         foreach ($group as $j => $q) $dot = wide_int($dot + $q * $gradient[$j]);
         foreach ($group as $i => $p) {
-            $deltas[$i] = rounded_div(wide_int($p * (\mc\MAX_WEIGHT * $gradient[$i] - $dot)),
-                \mc\MAX_WEIGHT * \mc\LOGIT_SCALE);
+            $deltas[$i] = rounded_div(wide_int($p * (\mc\MAX_WEIGHT * $gradient[$i] - $dot) * $gain),
+                \mc\MAX_WEIGHT * \mc\LOGIT_SCALE * $scale);
         }
         return $deltas;
     }
@@ -596,9 +578,6 @@ class BackpropagationTrainer
         ?SparseVector $sparse = null
     ): void {
         $numLayers = $this->network->GetNrLayers();
-        if ($numLayers === 0) {
-            throw NetworkException::invalidArchitecture('network has no layers');
-        }
 
         $currentGradient = $this->outputGradient($predicted, $expected);
         if (count($currentGradient) !== count($predicted)) {
@@ -701,28 +680,13 @@ class BackpropagationTrainer
      */
     public function trainSingle(array $input, array $expected): int
     {
-        if (empty($input)) {
-            throw TrainingException::invalidTrainingData('input array cannot be empty');
-        }
-
-        if (empty($expected)) {
-            throw TrainingException::invalidTrainingData('expected array cannot be empty');
-        }
-
         try {
             $predicted = $this->forwardPass($input);
-            $loss = $this->fusedOutput ? $this->lossFromLastForward($expected)
-                : $this->lossFunction->calculate($predicted, $expected);
+            $loss = $this->lossFunction->calculate($predicted, $expected);
             $this->backwardPass($predicted, $expected);
             $this->lossHistory[] = $loss;
 
             return $loss;
-        } catch (NetworkException $e) {
-            throw TrainingException::convergenceError(
-                $this->currentEpoch,
-                isset($loss) ? $loss : INF,
-                "Training failed: " . $e->getMessage()
-            );
         } catch (ComputationException $e) {
             throw TrainingException::convergenceError(
                 $this->currentEpoch,
@@ -730,6 +694,7 @@ class BackpropagationTrainer
                 "Computation error during training: " . $e->getMessage()
             );
         } catch (\Exception $e) {
+            $this->forwardCacheValid = false;
             throw TrainingException::invalidTrainingData(
                 "Training step failed: " . $e->getMessage(),
                 ['input' => $input, 'expected' => $expected]
@@ -854,29 +819,18 @@ class BackpropagationTrainer
 
                 // Adjust learning rate via schedule at the start of epoch
                 $lastLoss = empty($epochLosses) ? null : end($epochLosses);
-                $this->learningRate = $this->lrSchedule->getLearningRate($epoch, $this->initialLearningRate, $lastLoss);
+                $this->learningRate = self::validatedRate(
+                    $this->lrSchedule->getLearningRate($epoch, $this->initialLearningRate, $lastLoss)
+                );
 
                 $epochTotalLoss = 0;
                 $exampleCount = 0;
 
                 if ($batchSize <= 1 && !$sparse) {
                     // Online stochastic gradient descent (update per example)
-                    foreach ($trainingData as $index => $example) {
-                        try {
-                            $input = $example[0];
-                            $expected = $example[1];
-
-                            $loss = $this->trainSingle($input, $expected);
-                            $epochTotalLoss += $loss;
-                            $exampleCount++;
-
-                        } catch (\Exception $e) {
-                            throw TrainingException::convergenceError(
-                                $epoch,
-                                $epochTotalLoss / max(1, $exampleCount),
-                                "Failed to train on example {$index}: " . $e->getMessage()
-                            );
-                        }
+                    foreach ($trainingData as [$input, $expected]) {
+                        $epochTotalLoss += $this->trainSingle($input, $expected);
+                        ++$exampleCount;
                     }
                 } else {
                     $batchCount = 0;
@@ -912,7 +866,7 @@ class BackpropagationTrainer
                     }
                 }
 
-                $avgLoss = byte(rounded_div($epochTotalLoss, $exampleCount));
+                $avgLoss = rounded_div($epochTotalLoss, $exampleCount);
                 $epochLosses[] = $avgLoss;
 
                 if ($targetLoss !== null && $avgLoss <= $targetLoss) {

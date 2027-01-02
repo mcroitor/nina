@@ -9,7 +9,6 @@ use mc\nina\activation\ActivationFunction;
 use mc\nina\initializer\Initializer;
 use mc\nina\initializer\SignedInitializer;
 use mc\nina\vector\SparseVector;
-use mc\nina\exception\ComputationException;
 
 /**
  * Sequential layers with independent cells and matching adjacent dimensions.
@@ -30,7 +29,7 @@ class Network {
      * @throws NetworkException For missing layers, reused cells or incompatible widths.
      */
     public function __construct(string $name, array $layers) {
-        if (empty(trim($name))) {
+        if (trim($name) === '') {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
         }
 
@@ -83,10 +82,6 @@ class Network {
      * @throws NetworkException For nonpositive dimensions.
      */
     public static function Create(string $name, int $nrLayers, int $layerSize, ?ActivationFunction $activationFunction = null): Network {
-        if (empty(trim($name))) {
-            throw ValidationException::invalidValue('name', $name, 'non-empty string');
-        }
-
         if ($nrLayers <= 0) {
             throw NetworkException::configurationError('nrLayers', $nrLayers, 'must be positive');
         }
@@ -115,9 +110,6 @@ class Network {
         $numLayers = count($this->layers);
         for ($i = 0; $i < $numLayers; $i++) {
             $layer = $this->layers[$i];
-            if ($layer->GetSize() === 0) {
-                continue;
-            }
             $fanIn = $layer->GetCell(0)->GetSize();
             $fanOut = $layer->GetSize();
             for ($j = 0; $j < $layer->GetSize(); $j++) {
@@ -159,7 +151,7 @@ class Network {
     }
 
     /**
-     * Pad short inputs with zeros and truncate excess values before the first layer.
+     * Evaluate an exact-width list of input bytes.
      *
      * @return list<int> Final layer activations.
      * @throws ValidationException For an empty input.
@@ -168,15 +160,6 @@ class Network {
     public function Calculate(array $values): array {
         if (empty($values)) {
             throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
-        }
-
-        $expectedSize = $this->layers[0]->GetCell(0)->GetSize();
-
-        if(count($values) < $expectedSize) {
-            $values = array_pad($values, $expectedSize, 0);
-        }
-        if(count($values) > $expectedSize) {
-            $values = array_slice($values, 0, $expectedSize);
         }
 
         $result = $values;
@@ -197,7 +180,7 @@ class Network {
     public function calculateSparse(SparseVector $input): array
     {
         $result = null;
-        foreach ($this->layers as $index => $layer) {
+        foreach ($this->layers as $layer) {
             if ($result === null) {
                 if ($layer::class !== Layer::class) {
                     throw NetworkException::incompatibleOperation('calculateSparse', 'Custom first Layer');
@@ -207,11 +190,6 @@ class Network {
                 );
             } else {
                 $result = $layer->Calculate($result);
-            }
-            foreach ($result as $value) {
-                if (!is_finite($value)) {
-                    throw ComputationException::invalidNumericalValue($value, "output of layer $index");
-                }
             }
         }
         return $result;
@@ -248,10 +226,11 @@ class Network {
 
     public static function fromArray(array $data): self
     {
-        if (!isset($data['name']) || !isset($data['layers'])) {
+        if (!is_string($data['name'] ?? null) || trim($data['name']) === ''
+            || !is_array($data['layers'] ?? null) || !$data['layers'] || !array_is_list($data['layers'])) {
             throw SerializationException::invalidFormat(
                 'Network JSON with name and layers fields',
-                'JSON missing required fields'
+                'expected a non-empty name and a non-empty list of layers'
             );
         }
 
@@ -267,7 +246,11 @@ class Network {
             }
         }
 
-        return new Network($data["name"], $layers);
+        try {
+            return new Network($data["name"], $layers);
+        } catch (NetworkException $e) {
+            throw SerializationException::corruptedData('network architecture', $e->getMessage());
+        }
     }
 
     /** @throws SerializationException If encoding fails. */

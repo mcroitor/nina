@@ -55,7 +55,8 @@ try {
     
     // Обучение генетическим алгоритмом
     $gaIteration = 0;
-    $bestFitness = calculateAccuracy($network, $trainingData, $model['output']['threshold']);
+    $initialAccuracy = calculateAccuracy($network, $trainingData, $model['output']['threshold']);
+    $bestFitness = $initialAccuracy;
     $bestGaNetwork = $network;
     
     for ($i = 0; $i < $hybrid['ga_generations']; $i++) {
@@ -160,7 +161,7 @@ try {
     echo "📊 Статистика гибридного обучения:\n";
     echo "==================================\n";
     echo "🧬 GA этап:\n";
-    echo "  📈 Начальная → GA точность: 0% → " . round($gaAccuracy * 100, 1) . "%\n";
+    echo "  📈 Начальная → GA точность: " . round($initialAccuracy * 100, 1) . "% → " . round($gaAccuracy * 100, 1) . "%\n";
     echo "  ⚡ Поколений: $gaIteration из {$hybrid['ga_generations']}\n";
     echo "  ⏱️ Время GA: " . round($gaTime, 1) . " сек\n\n";
     

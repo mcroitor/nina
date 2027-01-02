@@ -274,22 +274,11 @@ function checkSnapshots(): void
             Codec::load($model)->network->GetLayer(0)->GetCell(0)->GetDna() === array_fill(0, 64, 2),
             "Best epoch: $ext");
         $dna = [1 => 2, 0 => 1] + $cell->GetDna();
-        $cell->setDna($dna);
-        $path = "keyed.$ext";
-        if ($ext === 'json') {
-            file_put_contents($path, $network->Json());
-            $copy = \mc\nina\Network::Load(file_get_contents($path));
-        } else {
-            $serializer = new BinaryModelSerializer();
-            $serializer->save($network, $path);
-            $copy = $serializer->load($path);
-        }
-        check($copy->GetLayer(0)->GetCell(0)->GetDna() === $dna, "Lost keys: $ext");
         try {
-            Codec::load($path);
+            $cell->setDna($dna);
             throw new \LogicException("Accepted keyed DNA: $ext");
-        } catch (\RuntimeException $e) {
-            check(str_contains($e->getMessage(), 'размерност'), 'Unexpected validation failure');
+        } catch (\mc\nina\exception\ValidationException) {
+            check(array_is_list($cell->GetDna()), 'Invalid DNA changed the model');
         }
     }
 }
@@ -349,7 +338,7 @@ function checkCli(bool $full): void
                 ++$count;
             }
         }
-        $probe = array_map(static fn($i) => $i / 63, range(0, 63));
+        $probe = array_map(static fn($i) => quantize($i / 63), range(0, 63));
         check($count === 216 && $a->Calculate($probe) === $b->Calculate($probe), 'wide-24 initial prediction');
     }
     foreach (['first', 'repeat'] as $mode) {

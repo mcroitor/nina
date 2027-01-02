@@ -30,19 +30,19 @@ final class BinaryModelSerializer
         }
     }
 
-    private function putString(BinaryStream $s, string $value, bool $name = true): void
+    private function putString(BinaryStream $s, string $value): void
     {
         $s->require(strlen($value) <= $this->maxNameBytes, 'string limit');
-        $s->require(!$name || (!empty($value) && trim($value) === $value), 'invalid name');
+        $s->require($value !== '' && trim($value) === $value, 'invalid name');
         $s->write(pack('V', strlen($value)) . $value);
     }
 
-    private function getString(BinaryStream $s, bool $name = true): string
+    private function getString(BinaryStream $s): string
     {
         $length = $s->u32();
         $s->require($length <= $this->maxNameBytes, 'string limit');
         $value = $s->read($length);
-        $s->require(!$name || (!empty($value) && trim($value) === $value), 'invalid name');
+        $s->require($value !== '' && trim($value) === $value, 'invalid name');
         return $value;
     }
 
@@ -87,24 +87,17 @@ final class BinaryModelSerializer
                     $d = count($dna);
                     $s->require($d > 0 && $d <= $weights, 'weight count');
                     $weights -= $d;
-                    $keyed = !array_is_list($dna);
                     $bias = $cell->getBias();
-                    $flags = (int)$keyed | 2 | ($cell->shift << 2);
+                    $flags = 2 | ($cell->shift << 2);
                     if ($cell->signed) $flags |= self::SIGNED_FLAG;
                     $s->write(pack('CCV', $id, $flags, $d));
                     $chunk = [];
-                    foreach ($dna as $key => $weight) {
+                    foreach ($dna as $weight) {
                         $s->require(is_int($weight) && $weight >= 0 && $weight <= \mc\MAX_WEIGHT, 'invalid weight');
-                        if ($keyed) {
-                            $s->write(chr((int)is_string($key)));
-                            $this->putString($s, (string)$key, false);
-                            $s->write(chr($weight));
-                        } else {
-                            $chunk[] = $weight;
-                            if (count($chunk) === self::CHUNK) {
-                                $s->write(pack('C*', ...$chunk));
-                                $chunk = [];
-                            }
+                        $chunk[] = $weight;
+                        if (count($chunk) === self::CHUNK) {
+                            $s->write(pack('C*', ...$chunk));
+                            $chunk = [];
                         }
                     }
                     if ($chunk) {
@@ -166,14 +159,14 @@ final class BinaryModelSerializer
                     $hasSigned = $hasSigned || $signed;
                     $shift = ($flags & ~self::SIGNED_FLAG) >> 2;
                     $s->require(($flags & 2) && $shift <= 30, 'expected byte DNA with bias and valid shift');
-                    $layout = $flags & 1;
+                    $s->require(($flags & 1) === 0, 'keyed DNA is unsupported');
                     $d = $s->u32();
                     $remaining = $s->remaining() - 1;
-                    $s->require($d > 0 && $d <= $weightsLeft && $d <= intdiv($remaining, 1 + 5 * $layout), 'weight count');
+                    $s->require($d > 0 && $d <= $weightsLeft && $d <= $remaining, 'weight count');
                     $weightsLeft -= $d;
                     $expectedWidth ??= $d;
                     $s->require($d === $expectedWidth, 'incompatible input width');
-                    $dna = $this->readDna($s, $layout, $d);
+                    $dna = $this->readDna($s, $d);
                     $bias = ord($s->read(1));
                     $cells[] = new Cell($cellName, $dna, new $class(), $bias, $shift, $signed);
                     unset($dna);
@@ -188,29 +181,16 @@ final class BinaryModelSerializer
         }
     }
 
-    private function readDna(BinaryStream $s, int $layout, int $count): array
+    private function readDna(BinaryStream $s, int $count): array
     {
         $dna = [];
-        if (!$layout) {
-            while ($count > 0) {
-                $n = min($count, self::CHUNK);
-                foreach (unpack('C*', $s->read($n)) as $weight) {
-                    $dna[] = $weight;
-                }
-                $count -= $n;
+        while ($count > 0) {
+            $n = min($count, self::CHUNK);
+            foreach (unpack('C*', $s->read($n)) as $weight) {
+                $dna[] = $weight;
             }
-            return $dna;
+            $count -= $n;
         }
-        for ($i = 0; $i < $count; ++$i) {
-            $type = ord($s->read(1));
-            $s->require($type <= 1, 'key type');
-            $raw = $this->getString($s, false);
-            $key = $type ? $raw : (int)$raw;
-            $s->require((string)$key === $raw && array_key_first([$key => true]) === $key, 'invalid key');
-            $s->require(!isset($dna[$key]), 'duplicate key');
-            $dna[$key] = ord($s->read(1));
-        }
-        $s->require(!array_is_list($dna), 'non-canonical list');
         return $dna;
     }
 }

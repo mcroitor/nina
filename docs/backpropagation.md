@@ -8,9 +8,8 @@ or use `initializeWeights()` before training. It also zeros all biases.
 ## Loss functions
 
 For prediction `p`, target `t` and output count `n`, MSE returns
-`min(255, round(sum((p − t)²) / n))`. The gradient approximates the slope
-before saturation: `round(2 × (p − t) / n)`. Saturation occurs once
-after averaging, as shown by the second example below.
+`round(sum((p − t)²) / n)`. Losses and epoch averages retain the full
+range 0…65025. The derivative is `round(2 × (p − t) / n)`.
 
 ```php
 <?php
@@ -22,14 +21,17 @@ echo json_encode($loss->derivative([16, 0], [0, 0])), PHP_EOL;
 ```
 
 ```text
-255
+256
 128
 [16,0]
 ```
 
 CrossEntropy rounds the target-weighted mean of class costs
 `round(16 × ln(255 / max(1, p)))`. For positive target mass `s = sum(t)`,
-`derivative()` uses `round(−16 × t / (s × max(1, p)))`.
+`derivative()` returns Q16 integers `round(−65536 × 16 × t / (s × max(1, p)))`.
+The trainer multiplies by the activation slope before converting to the same
+255-unit scale used by the fused gradient. Custom CrossEntropy subclasses
+must return Q16 probability derivatives too.
 With built-in CrossEntropy and an all-Softmax output the trainer instead
 uses `p − round(255 × t / s)` directly as the output delta.
 Zero target mass yields zero loss and gradient. See the [example](api.md#multiclass-training-and-bias).
@@ -46,10 +48,11 @@ Softmax Jacobian product rounds after summing cross terms.
 
 Gradients are signed PHP integers. Per-cell
 clipping includes bias, first by value and then by norm. Limits
-below one can zero a gradient.
+below one are rejected. Norm clipping truncates individual components toward
+zero, so use a limit large enough for the number of active coordinates.
 Mini-batches accumulate signed values in wider integers and divide by the
 actual batch size, including a short final batch. The trainer clips again
-after averaging. L1 and L2 regularize weights only. The penalty uses the
+after averaging because rounding the mean can increase the norm. L1 and L2 regularize weights only. The penalty uses the
 effective weight `w`: `L2 × w + L1 × sign(w)`. With regularization enabled,
 the optimizer uses 16 fractional bits until it computes the step or moments.
 For example, zero data gradient, `w = 100`, `L2 = 0.001` and rate `0.1`
@@ -85,4 +88,4 @@ when this mean is at or below the threshold. A rounded zero can hide small
 errors. `getLossHistory()` records single updates, including batches with
 `batchSize: 1`.
 
-[Sparse training restrictions](api.md#sparse-training) · [Historical formulas](backpropagation-float.md)
+[Sparse training restrictions](api.md#sparse-training)

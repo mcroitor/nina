@@ -295,7 +295,7 @@ function test_backprop_trainer_full_integration(): bool {
 
     // Test computeGradients method without updating weights
     $initialWeights = $network->GetLayer(0)->GetCell(0)->GetDna();
-    $grads = $trainer->computeGradients([0.5, 0.5], [1.0, 0.0]);
+    $grads = $trainer->computeGradients([1, 1], [1.0, 0.0]);
     $weightsAfterGrad = $network->GetLayer(0)->GetCell(0)->GetDna();
 
     $result = Assert::Equal(count($grads), 2) && $result; // 2 layers

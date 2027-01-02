@@ -100,23 +100,16 @@ function test_gradient_clipping(): bool {
     $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.1);
 
     $result = Assert::StrongEqual([16, 16], $trainer->computeGradients([2, 2], [0])[0][0]) && $result;
-    $trainer->setClipValue(0.05);
-    $result = Assert::Equal(0.05, $trainer->getClipValue()) && $result;
+    $trainer->setClipValue(4);
+    $result = Assert::Equal(4, $trainer->getClipValue()) && $result;
 
-    $trainer->setClipNorm(0.1);
-    $result = Assert::Equal(0.1, $trainer->getClipNorm()) && $result;
+    $trainer->setClipNorm(6);
+    $result = Assert::Equal(6, $trainer->getClipNorm()) && $result;
 
     $grads = $trainer->computeGradients([2, 2], [0]);
     $cellGrads = $grads[0][0];
 
-    // Gradients must not exceed clipValue = 0.05
-    $withinClipValue = true;
-    foreach ($cellGrads as $g) {
-        if (abs($g) > 0.05 + 1e-7) {
-            $withinClipValue = false;
-        }
-    }
-    $result = Assert::True($withinClipValue, "Gradients clipped by value to <= 0.05") && $result;
+    $result = Assert::StrongEqual([3, 3], $cellGrads) && $result;
 
     return $result;
 }

@@ -246,7 +246,7 @@ function test_cell_validation_calculate_empty_input(): bool {
         $cell->Calculate([]);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $result = Assert::Equal("Invalid value for parameter 'input_values': empty array (expected non-empty array)", $e->getMessage()) && $result;
+        $result = Assert::Equal("Invalid array size for 'input_values': expected 3, got 0", $e->getMessage()) && $result;
     }
     
     return $result;
@@ -275,7 +275,7 @@ function test_cell_validation_calculate_non_numeric_input(): bool {
         $cell->Calculate([1.0, "invalid", 3.0]);
         $result = false; // Should not reach here
     } catch (ValidationException $e) {
-        $expected_message = "Invalid value for parameter 'input_values[1]': invalid (expected numeric) - got string";
+        $expected_message = "Invalid value for parameter 'input_values[1]': invalid (expected whole number in [0,255])";
         $result = Assert::Equal($expected_message, $e->getMessage()) && $result;
     }
     

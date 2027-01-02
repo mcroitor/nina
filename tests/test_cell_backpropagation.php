@@ -117,7 +117,7 @@ function test_cell_activation_derivative(): bool {
     $relu_derivative = $relu_cell->getActivationDerivative();
     $result = Assert::Equal(1.0, $relu_derivative) && $result;
     
-    $relu_cell->ForwardPass([-4]); // -256 wraps to zero.
+    $relu_cell->ForwardPass([0]);
     $relu_derivative_negative = $relu_cell->getActivationDerivative();
     $result = Assert::Equal(0.0, $relu_derivative_negative) && $result;
     
@@ -279,7 +279,7 @@ function test_forward_pass_vs_calculate_consistency(): bool {
     $result = true;
 
     $cell = new Cell("consistency_cell", [0, 1, 0], new Tanh());
-    $input = [1.0, -0.5, 0.8];
+    $input = [1, 0, 1];
     
     // Both methods should produce the same output
     $forward_output = $cell->ForwardPass($input);

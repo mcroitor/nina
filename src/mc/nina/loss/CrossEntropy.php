@@ -29,13 +29,15 @@ class CrossEntropy implements LossFunction
         return $costs[$probability] ??= (int) round(\mc\LOGIT_SCALE * log(MAX_WEIGHT / max(1, $probability)));
     }
 
+    /** Q16 probability derivatives. The trainer applies the activation before rescaling. */
     public function derivative(array $predicted, array $target): array
     {
         self::validateInputs($predicted, $target);
         $gradients = [];
         $mass = max(1, (int) array_sum($target));
         foreach ($predicted as $i => $p) {
-            $gradients[] = rounded_div(-\mc\LOGIT_SCALE * (int) $target[$i], $mass * max(1, (int) $p));
+            $gradients[] = rounded_div(-\mc\FIXED_ONE * \mc\LOGIT_SCALE * (int) $target[$i],
+                $mass * max(1, (int) $p));
         }
         return $gradients;
     }
@@ -82,7 +84,7 @@ class CrossEntropy implements LossFunction
             'abbreviation' => 'CE',
             'range' => [0, MAX_WEIGHT],
             'formula' => 'weighted mean of round(-16 * ln(max(p, 1) / 255))',
-            'derivative_formula' => 'round(-16 * target / (sum(target) * max(p, 1)))',
+            'derivative_formula' => 'round(-65536 * 16 * target / (max(1, sum(target)) * max(p, 1)))',
         ];
     }
 }

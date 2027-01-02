@@ -64,7 +64,7 @@ function checkWeightSteps(): void
     $biases = [128, 128, 128];
     $net = weightNetwork(['a', 'b', 'c'], $weights, $biases);
     $trainer = new \mc\nina\BackpropagationTrainer($net, new \mc\nina\loss\CrossEntropy(), 1.0);
-    foreach ([[0, [0 => 0.6, 6 => 0.8]], [2, [6 => 1.0]], [1, [2 => 0.8, 6 => 0.6]]] as [$target, $values]) {
+    foreach ([[0, [0 => 1, 6 => 1]], [2, [6 => 1]], [1, [2 => 1, 6 => 1]]] as [$target, $values]) {
         $x = new SparseVector(7, $values);
         $expected = array_fill(0, 3, 0);
         $expected[$target] = 255;

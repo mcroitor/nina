@@ -49,7 +49,7 @@ php examples/letter_recognition/test_letter_recognition.php examples/letter_reco
 {
   "model": {
     "architecture": {
-      "hidden_sizes": [32, 16],
+      "hidden_sizes": [],
       "activation_function": "tanh",
       "input_size": 64
     },
@@ -66,15 +66,15 @@ php examples/letter_recognition/test_letter_recognition.php examples/letter_reco
     "test_noise_level": 0.1
   },
   "genetic": {
-    "population_size": 50,
-    "generations": 100,
-    "mutation_rate": 0.1,
-    "target_fitness": 0.95
+    "population_size": 100,
+    "generations": 30,
+    "mutation_rate": 15,
+    "target_fitness": 0.90
   },
   "backpropagation": {
-    "learning_rate": 0.01,
+    "learning_rate": 0.05,
     "max_epochs": 100,
-    "target_loss": 0.05
+    "target_loss": 100
   }
 }
 ```
@@ -110,7 +110,7 @@ php letter_recognition_multiobjective.php
 ```
 🧠 NiNa Neural Network
 ├── 📁 input: 64 пикселя (8×8 спрайт)
-├── 🔗 Скрытые слои: 32 → 16 (Tanh)
+├── 🔗 64 знаковых веса, начальное смещение 128
 ├── 📊 output: один нейрон Sigmoid
 └── 🎯 классификация: >127 = буква "а"
 ```
@@ -138,25 +138,28 @@ php examples/letter_recognition/test_letter_recognition.php examples/letter_reco
 Экспериментальные сценарии пишут целочисленные JSON-модели в `models/seed97/`.
 
 ### Архитектура сети
-- `hidden_sizes`: ширина скрытых слоёв, по умолчанию `[32, 16]`
+- `hidden_sizes`: по умолчанию `[]`. Один выход Sigmoid начинает с нулевых
+  эффективных весов и смещения 128. Это оставляет ненулевую производную
+  на первом шаге. Дополнительные скрытые слои меняют условия эксперимента.
 - `activation_function`: активация скрытых слоёв. Выход всегда Sigmoid. Все нейроны имеют bias, seed обучения — 97. Для продолжения обучения нужна модель той же архитектуры.
 - `input_size`: размер входа (64 для 8×8)
 
 ### Обучающие данные
 - `positive_samples`: примеры буквы "а" (20)
 - `negative_samples`: примеры НЕ-"а" (15)
-- `noise_level`: уровень шума при обучении (5%)
+- `training_noise_level`: вероятность инверсии пикселя при обучении (5%)
 
 ### Генетический алгоритм
-- `population_size`: размер популяции (50)
-- `generations`: количество поколений (100)
-- `mutation_rate`: вероятность мутации (10%)
-- `target_fitness`: целевая приспособленность (95%)
+- `population_size`: размер популяции (100)
+- `generations`: количество поколений (30)
+- `mutation_rate`: вероятность мутации (15%)
+- `target_fitness`: целевая точность на обучающих данных (90%). Если она
+  не достигнута, `letter_recognition.php` возвращает код 1 и сохраняет прежнюю модель.
 
 ### Backpropagation
-- `learning_rate`: скорость обучения (0.01)
+- `learning_rate`: скорость обучения (0.05)
 - `max_epochs`: максимум эпох (100)
-- `target_loss`: целевая ошибка (0.05)
+- `target_loss`: целевая MSE (100 в квадрате единиц выхода)
 
 ## 🎯 Результаты и метрики
 
@@ -167,22 +170,9 @@ php examples/letter_recognition/test_letter_recognition.php examples/letter_reco
 - 🎪 **Достижение целевых значений**
 - 💾 **Путь к сохраненной модели**
 
-## 🏆 Сравнение алгоритмов
+## Как интерпретировать результат
 
-| Алгоритм | Скорость | Точность | Устойчивость | Настройка |
-|----------|----------|----------|--------------|-----------|
-| GA | Медленно | Хорошо | Отлично | Простая |
-| BP | Быстро | Отлично | Средне | Средняя |
-| Hybrid | Средне | Отлично | Хорошо | Сложная |
-| Multi | Медленно | Хорошо | Отлично | Сложная |
-
-## 💡 Рекомендации
-
-- 🏃‍♂️ **Для быстрых результатов**: используйте Backpropagation
-- 🎯 **Для максимальной точности**: используйте Hybrid
-- 🛡️ **Для устойчивости**: используйте GA или Multiobjective
-- ⚖️ **Для баланса критериев**: используйте Multiobjective
-
----
-
-*Создано с ❤️ для демонстрации возможностей NiNa Neural Network Library*
+Проверка `php tests/test_learning_progress.php` обучает сеть с нуля без записи файлов.
+На PHP 8.5.7 при seed 97 точность Backpropagation на 35 обучающих образцах выросла
+с 57,1% до 100%. Шесть демонстрационных проверок используют знакомые шаблоны.
+Для сравнения методов на новых начертаниях нужна отдельная выборка.

@@ -2,6 +2,15 @@
 declare(strict_types=1);
 
 // Loaded only in a dedicated diagnostic process, before the library is compiled.
+namespace mc;
+
+// is_byte() starts here for every input coordinate.
+function is_int(mixed $value): bool
+{
+    ++nina\Counters::$calls['numeric'];
+    return \is_int($value);
+}
+
 namespace mc\nina;
 
 function is_numeric(mixed $value): bool
