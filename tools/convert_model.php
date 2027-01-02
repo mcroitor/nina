@@ -82,7 +82,7 @@ function exportJson(Network $network): string
 }
 
 if ($argc === 2 && $argv[1] === '--help') {
-    echo USAGE . "\nТолько NINA 2.1 и JSON nina-wide-2.1 в UTF-8 с целыми параметрами 0…255.\n";
+    echo USAGE . "\nNINA 2.1/2.2 и JSON nina-wide-2.1 / nina-signed-2.2 в UTF-8 с целыми параметрами 0…255.\n";
     exit(0);
 }
 try {

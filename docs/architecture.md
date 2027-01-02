@@ -41,6 +41,6 @@ one weight per previous output. Layers and cells are indexed in insertion order.
 4. Optimizers return signed steps. `mc\adjust_weight()` rounds the step
    and clamps the result; parameter changes invalidate cached values.
 
-PHP stores weights as integers in arrays. [NINA 2.1](api.md#model-serialization)
+PHP stores weights as integers in arrays. [NINA 2.1/2.2](api.md#model-serialization)
 stores one byte per weight. See [training](backpropagation.md) and the
 [previous architecture](architecture-float.md).

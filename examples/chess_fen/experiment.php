@@ -55,13 +55,13 @@ function chessPredictor(Network $net): Closure
     };
 }
 
-function chessBackprop(array $tiles): Network
+function chessBackprop(array $tiles, bool $signed = false): Network
 {
-    $net = createChessFenNetwork();
+    $net = createChessFenNetwork($signed);
     $trainer = new BackpropagationTrainer($net, new CrossEntropy(), 0.1, new SGD());
     $pairs = [];
     foreach ($tiles as [$x, $label]) {
-        // Sum 255. A one-hot target of 255 wraps a large negative delta into a positive byte.
+        // Keep the same smoothed targets for both weight encodings.
         $target = array_fill(0, CHESS_NUM_CLASSES, 11);
         $target[$label] = 123;
         $pairs[] = [$x, $target];

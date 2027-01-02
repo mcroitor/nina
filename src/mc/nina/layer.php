@@ -8,65 +8,30 @@ use mc\nina\exception\LayerException;
 use mc\nina\exception\SerializationException;
 
 /**
- * Neural network layer containing multiple cells (neurons) working in parallel.
- * 
- * The Layer class represents a collection of neural cells that process inputs
- * simultaneously. Each cell in the layer receives the same input array and
- * produces its own output, creating a vector of outputs from the layer.
- * This is fundamental to neural network architecture where layers are stacked.
- * 
- * @package mc\nina
+ * Cells share one input vector. Softmax cells normalize their logits as a group.
+ *
  * @author Mihail Croitor
- * @version 0.2.0
- * @since 0.1.0
  */
 class Layer {
-    /**
-     * Unique identifier for this layer
-     * @var string
-     */
     private string $name;
-    
-    /**
-     * Array of Cell objects that make up this layer
-     * @var array<Cell>
-     */
+
+    /** @var list<Cell> */
     private array $cells;
 
     /**
-     * Constructs a new neural layer with specified cells.
-     * 
-     * Creates a layer containing multiple neural cells that will process
-     * inputs in parallel. All cells must be valid Cell instances, and
-     * the layer must contain at least one cell.
-     * 
-     * @param string $name Unique identifier for this layer (must be non-empty)
-     * @param array<Cell> $cells Array of Cell objects (must be non-empty)
-     * 
-     * @throws ValidationException When name is empty or cells contain invalid types
-     * @throws LayerException When cells array is empty
-     * 
-     * @example
-     * ```php
-     * $cells = [
-     *     new Cell("cell1", [5, 3]),
-     *     new Cell("cell2", [1, 8])
-     * ];
-     * $layer = new Layer("hidden_layer", $cells);
-     * ```
+     * @param non-empty-array<Cell> $cells Cells in output order.
+     * @throws ValidationException For an empty name or invalid cell type.
+     * @throws LayerException For an empty layer.
      */
     public function __construct(string $name, array $cells) {
-        // Validate name
         if (empty(trim($name))) {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
         }
-        
-        // Validate cells array
+
         if (empty($cells)) {
             throw LayerException::invalidSize(0, 'layer must contain at least one cell');
         }
-        
-        // Validate each cell
+
         foreach ($cells as $index => $cell) {
             if (!($cell instanceof Cell)) {
                 throw ValidationException::invalidValue(
@@ -77,32 +42,16 @@ class Layer {
                 );
             }
         }
-        
+
         $this->name = trim($name);
         $this->cells = array_values($cells);
     }
 
-    /**
-     * Gets the unique name identifier of this layer.
-     * 
-     * @return string The layer's name/identifier
-     */
     public function GetName(): string {
         return $this->name;
     }
 
-    /**
-     * Gets a specific cell from this layer by index.
-     * 
-     * Retrieves the cell at the specified index from the layer's cell array.
-     * Used for accessing individual neurons within the layer.
-     * 
-     * @param int $index Index of the cell to retrieve (0-based)
-     * 
-     * @return Cell The cell at the specified index
-     * 
-     * @throws ValidationException When index is out of bounds
-     */
+    /** @throws ValidationException For an invalid zero-based index. */
     public function GetCell(int $index): Cell {
         if ($index < 0 || $index >= count($this->cells)) {
             throw ValidationException::outOfRange(
@@ -115,32 +64,11 @@ class Layer {
         return $this->cells[$index];
     }
 
-    /**
-     * Gets the number of cells (neurons) in this layer.
-     * 
-     * @return int Number of cells in the layer
-     */
     public function GetSize(): int {
         return count($this->cells);
     }
 
-    /**
-     * Creates a mutated offspring layer based on current layer (genetic algorithm operation).
-     * 
-     * Generates a new layer where each cell is a mutated version of the corresponding
-     * cell in the current layer. This is essential for genetic algorithm training
-     * where layers evolve through mutation and selection.
-     * 
-     * @param int $percent Mutation percentage (0-100) determining how much weights can change
-     * 
-     * @return Layer New layer with mutated cells
-     * 
-     * @example
-     * ```php
-     * $parentLayer = new Layer("layer1", $cells);
-     * $childLayer = $parentLayer->Born(10); // 10% mutation rate
-     * ```
-     */
+    /** Mutate each cell independently, preserving its position. */
     public function Born(int $percent): Layer {
         $cells = [];
         foreach ($this->cells as $cell) {
@@ -150,31 +78,15 @@ class Layer {
     }
 
     /**
-     * Evaluates cells in insertion order with one shared input.
-     * 
-     * Each cell in the layer receives the same input array and produces its own output.
-     * The result is an array containing the output from each cell in the layer.
-     * Built-in Softmax outputs are normalized together after collecting logits.
-     * 
-     * @param list<int> $values Nonempty list of input bytes
-     * 
-     * @return list<int> One byte per cell
-     * 
-     * @throws ValidationException When input array is empty
-     * @throws LayerException When any cell calculation fails
-     * 
-     * @example
-     * ```php
-     * $layer = new Layer("layer1", [$cell1, $cell2, $cell3]);
-     * $input = [1, 5, 2];
-     * $outputs = $layer->Calculate($input); // Returns [output1, output2, output3]
-     * ```
+     * @return list<int> Activations in cell order.
+     * @throws ValidationException For an empty input.
+     * @throws LayerException If a cell fails.
      */
     public function Calculate(array $values): array {
         if (empty($values)) {
             throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
         }
-        
+
         return Cell::evaluateCells($this->cells, $values, $this->name);
     }
 
@@ -193,36 +105,15 @@ class Layer {
     }
 
     /**
-     * Factory method to create a layer with uniform cells.
-     * 
-     * Creates a new layer with the specified number of cells, each initialized
-     * with zero weights and the specified activation function. All cells will have
-     * the same number of weights equal to the layer size.
-     * 
-     * Useful for creating standard layer architectures quickly.
-     * 
-     * @param int $size Number of cells to create in the layer (must be positive)
-     * @param ActivationFunction|null $activationFunction Function to assign to each cell (null = ReLU default)
-     * 
-     * @return Layer New layer with uniformly initialized cells
-     * 
-     * @throws LayerException When size is not positive
-     * 
-     * @example
-     * ```php
-     * // Default ReLU activation
-     * $layer1 = Layer::Create(5);
-     * 
-     * // Explicit activation function
-     * $layer3 = Layer::Create(5, new Sigmoid());
-     * ```
+     * Create $size cells with $size zero weights each and zero biases.
+     *
+     * @throws LayerException For a nonpositive size.
      */
     public static function Create(int $size, ?ActivationFunction $activationFunction = null): Layer {
-        // Validate size
         if ($size <= 0) {
             throw LayerException::invalidSize($size, 'layer size must be positive');
         }
-        
+
         $name = \mc\uuid();
         $cells = [];
         for( $i = 0; $i < $size; $i++ ) {
@@ -231,23 +122,7 @@ class Layer {
         return new Layer($name, $cells);
     }
 
-    /**
-     * Prints layer information to console for debugging purposes.
-     * 
-     * Outputs the layer's name and information about all its cells
-     * in a human-readable format. Useful for debugging and inspection
-     * of neural network state during development.
-     * 
-     * @return void
-     * 
-     * @example
-     * ```php
-     * $layer->Print();
-     * // Output: Layer: hidden_layer_1
-     * //         cell1 (relu): 5 3 8
-     * //         cell2 (ReLU): 0.1 0.7 -0.2
-     * ```
-     */
+    /** Write the layer name and cells to stdout. */
     public function Print(): void {
         echo "Layer: {$this->name}" . PHP_EOL;
         foreach ($this->cells as $cell) {
@@ -256,36 +131,23 @@ class Layer {
     }
 
     /**
-     * Creates a Layer instance from JSON data (deserialization).
-     * 
-     * Reconstructs a layer from its JSON representation, restoring the name
-     * and all cells within the layer. Each cell is also reconstructed from
-     * its JSON data including weights and activation functions.
-     * 
-     * @param string $json JSON string containing layer data (must be non-empty)
-     * 
-     * @return Layer Reconstructed layer instance
-     * 
-     * @throws SerializationException When JSON is invalid or cell data is malformed
-     * @throws ValidationException When loaded data is invalid
-     * 
-     * @example
-     * ```php
-     * $json = '{"name":"layer1","cells":[{"name":"cell1","dna":[5,3]}]}';
-     * $layer = Layer::Load($json);
-     * ```
+     * Restore a versioned JSON model.
+     *
+     * @throws SerializationException For malformed JSON or unsupported cell data.
+     * @throws ValidationException For invalid constructor arguments.
+     * @throws LayerException For an empty layer.
      */
     public static function Load(string $json): Layer {
         if (empty(trim($json))) {
             throw SerializationException::invalidFormat('JSON string', 'empty string');
         }
-        
+
         $data = json_decode($json, true);
-        
+
         if ($data === null) {
             throw SerializationException::jsonError('decode', json_last_error());
         }
-        
+
         return self::fromArray(is_array($data) ? $data : []);
     }
 
@@ -297,10 +159,10 @@ class Layer {
                 'JSON missing required fields'
             );
         }
-        
+
         $name = $data["name"];
         $cells = [];
-        
+
         foreach ($data["cells"] as $index => $cellData) {
             if (!isset($cellData['name']) || !isset($cellData['dna'])) {
                 throw SerializationException::invalidFormat(
@@ -308,7 +170,7 @@ class Layer {
                     "Cell at index {$index} missing required fields"
                 );
             }
-            
+
             try {
                 $cells[] = Cell::fromArray($cellData);
             } catch (\Exception $e) {
@@ -318,28 +180,11 @@ class Layer {
                 );
             }
         }
-        
+
         return new Layer($name, $cells);
     }
 
-    /**
-     * Serializes the layer to JSON format for persistence or transmission.
-     * 
-     * Converts the layer's state (name and all cells) into a JSON string.
-     * Each cell is serialized with its name and weights. This enables
-     * saving trained layers and restoring them later.
-     * 
-     * @return string JSON representation of the layer
-     * 
-     * @throws SerializationException When JSON encoding fails
-     * 
-     * @example
-     * ```php
-     * $layer = new Layer("layer1", [$cell1, $cell2]);
-     * $json = $layer->Json();
-     * // Returns: {"name":"layer1","cells":[{cell1_data},{cell2_data}]}
-     * ```
-     */
+    /** @throws SerializationException If encoding fails. */
     public function Json(): string {
         $json = json_encode($this->toArray());
         if ($json === false) {
@@ -361,11 +206,11 @@ class Layer {
             "name" => $this->name,
             "cells" => []
         ];
-        
+
         foreach ($this->cellsInOrder() as $cell) {
             // Legacy Layer::Json used virtual getters for subclasses.
             $data["cells"][] = get_class($cell) === Cell::class ? $cell->toArray() : [
-                'format' => \mc\MODEL_FORMAT,
+                'format' => $cell->signed ? \mc\SIGNED_MODEL_FORMAT : \mc\MODEL_FORMAT,
                 "name"=> $cell->GetName(),
                 "dna" => $cell->GetDna(),
                 "activation" => $cell->GetActivationFunction()->getName(),
@@ -373,7 +218,7 @@ class Layer {
                 'shift' => $cell->shift,
             ];
         }
-        
+
         return $data;
     }
 }

@@ -18,7 +18,8 @@ try {
         $original[] = chessSamples($name, $fen);
         $shifted[] = chessSamples($name, $fen, true);
     }
-    foreach (['SGD' => 'chessBackprop', 'GA' => 'chessGenetic', '1NN' => 'nearestChessTile'] as $name => $fit) {
+    foreach (['SGD' => 'chessBackprop', 'SGD signed' => fn($data) => chessBackprop($data, true),
+        'GA' => 'chessGenetic', '1NN' => 'nearestChessTile'] as $name => $fit) {
         mt_srand(97);
         $start = microtime(true);
         $model = $fit($tiles);

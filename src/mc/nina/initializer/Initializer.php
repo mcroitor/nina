@@ -10,7 +10,6 @@ namespace mc\nina\initializer;
  * 
  * @package mc\nina\initializer
  * @author Mihail Croitor
- * @version 1.0.0
  */
 interface Initializer
 {

@@ -12,7 +12,6 @@ use mc\nina\Cell;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
 interface Optimizer
 {

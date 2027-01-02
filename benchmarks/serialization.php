@@ -39,12 +39,20 @@ function fingerprint(Network $net, int $width, int &$size): string
         for ($j = 0; $j < $layer->GetSize(); ++$j) {
             $cell = $layer->GetCell($j);
             $size += 10 + strlen($cell->GetName()) + (defined('mc\MAX_WEIGHT') ? 1 : 8) * ($cell->GetSize() + (int) ($cell->getBias() !== null));
-            hash_update($hash, serialize([$cell->getBias(), $cell->shift ?? 0]));
+            hash_update($hash, serialize([$cell->getBias(), $cell->shift ?? 0, $cell->signed ?? false]));
             hash_update($hash, serialize([$cell->GetName(), $cell->GetActivationFunction()::class, $cell->GetSize()]));
             hash_update($hash, pack('e*', ...$cell->GetDna()));
         }
     }
-    hash_update($hash, pack('e*', ...$net->Calculate(array_fill(0, $width, 0.25))));
+    // Exercise bias, nonzero inputs and individual coordinates even with byte quantization.
+    $probe = array_fill(0, $width, 0);
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
+    $probe[0] = 3;
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
+    for ($i = 0; $i < $width; ++$i) {
+        $probe[$i] = ($i * 37 + 1) % 256;
+    }
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
     return hash_final($hash);
 }
 
@@ -118,6 +126,9 @@ function process(array $args): string
     return $out;
 }
 
+if (realpath($_SERVER['SCRIPT_FILENAME']) !== __FILE__) {
+    return;
+}
 if (($argv[1] ?? '') === 'worker') {
     echo json_encode(worker(...array_slice($argv, 2)), JSON_THROW_ON_ERROR);
     exit;

@@ -15,18 +15,13 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class Adam extends AbstractOptimizer implements BiasAwareOptimizer
+class Adam extends AbstractOptimizer implements CheckpointableOptimizer
 {
     use ParameterUpdates;
     private float $beta1;
     private float $beta2;
     private float $epsilon;
-
-    private \WeakMap $m;
-    private \WeakMap $v;
-    private \WeakMap $t;
 
     /**
      * @param float $beta1 Exponential decay rate for first moment (default 0.9)
@@ -43,9 +38,6 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
-        $this->m = new \WeakMap();
-        $this->v = new \WeakMap();
-        $this->t = new \WeakMap();
         $this->setBeta1($beta1);
         $this->setBeta2($beta2);
         $this->setEpsilon($epsilon);
@@ -95,19 +87,9 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         return $this->epsilon;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
     {
-        $cellKey = $cell;
-        $size = $cell->GetSize() + 1;
-
-        // Initialize state for new cell
-        if (!isset($this->t[$cellKey])) {
-            $this->t[$cellKey] = [0, 0];
-            $this->m[$cellKey] = array_fill(0, $size, 0.0);
-            $this->v[$cellKey] = array_fill(0, $size, 0.0);
-        }
-
-        $t = ++$this->t[$cellKey][0];
+        $t = $state['t'] = ($state['t'] ?? 0) + 1;
         $beta1 = $this->beta1;
         $beta2 = $this->beta2;
         $oneMinusBeta1 = 1.0 - $beta1;
@@ -116,49 +98,22 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         $biasCorrection1 = 1.0 - pow($beta1, $t);
         $biasCorrection2 = 1.0 - pow($beta2, $t);
 
-        // Keep the hash slots, but give the loop sole ownership of both rows.
-        // PHP would retain a reference wrapper per row even after unset($m, $v).
-        $m = $this->m[$cellKey];
-        $v = $this->v[$cellKey];
-        $this->m[$cellKey] = [];
-        $this->v[$cellKey] = [];
-        try {
-            $deltas = [];
-            foreach ($gradients as $i => $g) {
+        $deltas = [];
+        foreach ($gradients as $i => $g) {
+            if ($i === $biasIndex) {
                 // Weight-only calls leave the bias moments and their clock frozen.
-                if ($i === $size - 1 && ($biasTime = ++$this->t[$cellKey][1]) !== $t) {
+                $biasTime = $state['biasTime'] = ($state['biasTime'] ?? 0) + 1;
+                if ($biasTime !== $t) {
                     $biasCorrection1 = 1.0 - pow($beta1, $biasTime);
                     $biasCorrection2 = 1.0 - pow($beta2, $biasTime);
                 }
-                $m[$i] = $beta1 * $m[$i] + $oneMinusBeta1 * $g;
-                $v[$i] = $beta2 * $v[$i] + $oneMinusBeta2 * ($g * $g);
-                $mHat = $m[$i] / $biasCorrection1;
-                $vHat = $v[$i] / $biasCorrection2;
-
-                $step = $learningRate * $mHat / (sqrt($vHat) + $epsilon);
-                $deltas[] = -$step;
+            } elseif ($regularize) {
+                $g /= \mc\FIXED_ONE;
             }
-        } finally {
-            $this->m[$cellKey] = $m;
-            $this->v[$cellKey] = $v;
+            $m = $state['m'][$i] = $beta1 * ($state['m'][$i] ?? 0.0) + $oneMinusBeta1 * $g;
+            $v = $state['v'][$i] = $beta2 * ($state['v'][$i] ?? 0.0) + $oneMinusBeta2 * ($g * $g);
+            $deltas[] = -$rate * ($m / $biasCorrection1) / (sqrt($v / $biasCorrection2) + $epsilon);
         }
-
-        $this->commitDeltas($cell, $deltas);
-    }
-
-    public function reset(): void
-    {
-        $this->remainders = null;
-        $this->m = new \WeakMap();
-        $this->v = new \WeakMap();
-        $this->t = new \WeakMap();
-    }
-
-    public function __clone()
-    {
-        if ($this->remainders) $this->remainders = clone $this->remainders;
-        $this->m = clone $this->m;
-        $this->v = clone $this->v;
-        $this->t = clone $this->t;
+        return $deltas;
     }
 }

@@ -49,10 +49,21 @@ clipping includes bias, first by value and then by norm. Limits
 below one can zero a gradient.
 Mini-batches accumulate signed values in wider integers and divide by the
 actual batch size, including a short final batch. The trainer clips again
-after averaging. L1 and L2 regularize weights only.
+after averaging. L1 and L2 regularize weights only. The penalty uses the
+effective weight `w`: `L2 × w + L1 × sign(w)`. With regularization enabled,
+the optimizer uses 16 fractional bits until it computes the step or moments.
+For example, zero data gradient, `w = 100`, `L2 = 0.001` and rate `0.1`
+give an SGD step of approximately `−0.01`, which accumulates across updates.
 
 SGD, Adam and RMSprop validate a whole gradient row before changing their
 state. Invalid gradients leave the cell, moments and step counter unchanged.
+The trainer also checkpoints parameters and optimizer state for one update
+(one example or one mini-batch). If a later cell fails, it restores earlier
+cells and the failing cell, invalidates the trainer cache and rethrows the
+error. The sparse first layer records only the touched coordinates and bias.
+Earlier batches and epoch schedule changes remain in effect. Custom optimizer
+state needs an `optimizer\CheckpointableOptimizer::optimizerRollback()` callback;
+subclasses with additional state should also call the parent rollback.
 
 Plain SGD computes `−rate × signed_gradient`. Momentum, Nesterov, Adam
 and RMSprop change the step calculation. Each optimizer carries the signed

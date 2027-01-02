@@ -73,13 +73,15 @@ function chessSymbolToClass(string $symbol): int
  *
  * @return Network
  */
-function createChessFenNetwork(): Network
+function createChessFenNetwork(bool $signed = false): Network
 {
     $outputCells = [];
     $classes = getChessClasses();
     for ($c = 0; $c < CHESS_NUM_CLASSES; $c++) {
         $label = $classes[$c] === '.' ? 'empty' : $classes[$c];
-        $cell = Cell::Create("out_{$c}_{$label}", CHESS_INPUT_SIZE, 2, new Softmax(), 32);
+        $cell = $signed
+            ? Cell::fromSignedWeights("out_{$c}_{$label}", array_fill(0, CHESS_INPUT_SIZE, 2), new Softmax(), 32)
+            : Cell::Create("out_{$c}_{$label}", CHESS_INPUT_SIZE, 2, new Softmax(), 32);
         $outputCells[] = $cell;
     }
     return new Network("chess_fen_byte", [new Layer("output_layer", $outputCells)]);

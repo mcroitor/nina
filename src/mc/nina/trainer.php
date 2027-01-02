@@ -9,23 +9,9 @@ use mc\nina\exception\ComputationException;
 use function mc\euclidean_distance;
 
 /**
- * Neural network trainer for genetic algorithm-based learning
+ * Genetic training by selection and mutation of a single winning network.
  *
- * Creates a population of networks based on a base network and evolutionarily
- * improves their performance based on training data. Uses Euclidean distance
- * to evaluate prediction quality.
- *
- * @package mc\nina
  * @author Mihail Croitor
- * @version 1.0
- *
- * @example
- * ```php
- * $network = Network::Create('demo', 1, 5);
- * $trainer = new Trainer($network, 10);
- * $trainer->Train("hello", "world");
- * $bestNetwork = $trainer->getBestNetwork();
- * ```
  */
 class Trainer
 {
@@ -34,26 +20,12 @@ class Trainer
     private int $mutationRate;
 
     /**
-     * Creates a new trainer with a population of networks based on the source network
-     *
-     * Initializes the trainer with the specified network as the best and creates
-     * a population of mutated copies of this network for evolutionary learning.
-     *
-     * @param Network $network Base neural network for training
-     * @param int $pull Population size (1-1000)
-     * @param int|float $mutationRate Percentage; fractions strictly between 0 and 1 are scaled by 100
-     *
-     * @throws TrainingException If the population size is incorrect
-     *
-     * @example
-     * ```php
-     * $network = Network::Create('demo', 1, 1);
-     * $trainer = new Trainer($network, 50); // Creates population of 50 networks
-     * ```
+     * @param int $pull Population size (1–1000).
+     * @param int|float $mutationRate Percentage. Fractions strictly between 0 and 1 are scaled by 100.
+     * @throws TrainingException For an invalid population size.
      */
     public function __construct(Network $network, int $pull, int|float $mutationRate = 10)
     {
-        // Validate pull size
         if ($pull <= 0) {
             throw TrainingException::invalidParameters('pull', $pull, 'must be positive');
         }
@@ -68,44 +40,16 @@ class Trainer
             $normalizedRate = (int) round($mutationRate);
         }
         $this->mutationRate = max(0, min(100, $normalizedRate));
-        $this->best_network = $network;
-        for ($i = 0; $i < $pull; ++$i) {
-            $this->networks[] = $network->Born($this->mutationRate);
-        }
+        $this->nextGeneration($network, $pull);
     }
 
-    /**
-     * Returns all networks in the population
-     *
-     * @return array<Network> Array of all networks in the population
-     *
-     * @example
-     * ```php
-     * $trainer = new Trainer($network, 10);
-     * $networks = $trainer->getNetworks(); // Returns array of 10 networks
-     * ```
-     */
+    /** @return list<Network> Offspring for the next round of selection. */
     public function getNetworks(): array
     {
         return $this->networks;
     }
 
-    /**
-     * Returns a network by index from the population
-     *
-     * @param int $index Network index in the population (from 0 to number of networks - 1)
-     *
-     * @return Network Network at the specified index
-     *
-     * @throws ValidationException If the index is outside the valid range
-     *
-     * @example
-     * ```php
-     * $trainer = new Trainer($network, 10);
-     * $firstNetwork = $trainer->getNetworkByIndex(0);
-     * $lastNetwork = $trainer->getNetworkByIndex(9);
-     * ```
-     */
+    /** @throws ValidationException For an invalid zero-based index. */
     public function getNetworkByIndex(int $index): Network
     {
         if ($index < 0 || $index >= count($this->networks)) {
@@ -120,19 +64,9 @@ class Trainer
     }
 
     /**
-     * Tests network performance on input/expected data pair
+     * Compute Euclidean distance after zero-padding the shorter vector.
      *
-     * Uses Euclidean distance to measure the difference between
-     * predicted and expected results. Lower value means better performance.
-     *
-     * @param Network $network Network to test
-     * @param string $input Input data for prediction
-     * @param string $expected Expected result
-     *
-     * @return float Euclidean distance between predicted and expected byte vectors
-     *
-     * @throws ComputationException If computation result is invalid
-     * @throws TrainingException If testing failed
+     * @throws TrainingException If evaluation fails.
      */
     private static function Test(Network $network, string|array $input, string|array $expected): float
     {
@@ -176,28 +110,12 @@ class Trainer
     }
 
     /**
-     * Trains the population of networks on input/expected data pair
+     * Select the closest network for one pair and generate its offspring.
      *
-     * Tests all networks in the population and selects the best one based on results.
-     * Then creates a new population based on the best network with mutations.
-     * The process repeats for evolutionary performance improvement.
-     *
-     * @param string|array $input Input data for training
-     * @param string|array $expected Expected result
-     *
-     * @throws TrainingException If input data is invalid or training failed
-     *
-     * @example
-     * ```php
-     * $trainer = new Trainer($network, 20);
-     * $trainer->Train("hello", "world");
-     * $trainer->Train("test", "data");
-     * $bestNetwork = $trainer->getBestNetwork();
-     * ```
+     * @throws TrainingException For empty data or failed evaluation.
      */
     public function Train(string|array $input, string|array $expected): void
     {
-        // Validate inputs
         if ($input === '' || $input === []) {
             throw TrainingException::invalidTrainingData('input cannot be empty');
         }
@@ -226,13 +144,7 @@ class Trainer
                 }
             }
 
-            $this->best_network = $best;
-            $populationSize = count($this->networks);
-            $this->networks = [];
-
-            for ($i = 0; $i < $populationSize; ++$i) {
-                $this->networks[] = $this->best_network->Born($this->mutationRate);
-            }
+            $this->nextGeneration($best, count($this->networks));
         } catch (TrainingException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -244,13 +156,10 @@ class Trainer
     }
 
     /**
-     * Trains the population of networks on a batch of samples in a single generation.
+     * Check the shape of every pair and select by mean distance over up to eight initial pairs.
      *
-     * Evaluates each network across all samples in the batch, selects the network
-     * with the lowest total distance, and spawns the next generation once.
-     *
-     * @param array $samples Array of samples (either ['input' => ..., 'target' => ...] or [$input, $expected])
-     * @throws TrainingException If batch data is empty or invalid
+     * @param array $samples Pairs [$input, $target] or records with input and target keys.
+     * @throws TrainingException For empty or malformed data or failed evaluation.
      */
     public function TrainBatch(array $samples): void
     {
@@ -269,11 +178,7 @@ class Trainer
             }
         }
 
-        // Select a representative evaluation subset when the batch is large for fast screening
-        $screeningPairs = $pairs;
-        if (count($pairs) > 8) {
-            $screeningPairs = array_slice($pairs, 0, 8);
-        }
+        $screeningPairs = array_slice($pairs, 0, 8);
 
         $evaluateSubset = function (Network $net, array $evalPairs): float {
             $totalScore = 0.0;
@@ -294,8 +199,12 @@ class Trainer
             }
         }
 
+        $this->nextGeneration($best, count($this->networks));
+    }
+
+    private function nextGeneration(Network $best, int $populationSize): void
+    {
         $this->best_network = $best;
-        $populationSize = count($this->networks);
         $this->networks = [];
 
         for ($i = 0; $i < $populationSize; ++$i) {
@@ -303,22 +212,7 @@ class Trainer
         }
     }
 
-    /**
-     * Returns the best network from the population
-     *
-     * After each training cycle, the best network is updated based on
-     * testing results of the entire population.
-     *
-     * @return Network Current best neural network
-     *
-     * @example
-     * ```php
-     * $trainer = new Trainer($network, 15);
-     * $trainer->Train("input", "output");
-     * $bestNetwork = $trainer->getBestNetwork();
-     * $predictor = new Predictor($bestNetwork);
-     * ```
-     */
+    /** The winner used to generate the current population. */
     public function getBestNetwork(): Network
     {
         return $this->best_network;

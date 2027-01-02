@@ -33,7 +33,8 @@ The final two steps demonstrate saturation at both boundaries.
 ## Model files
 
 `Network::Load($net->Json())` copies the parameters through JSON.
-`mc\nina\serialization\BinaryModelSerializer` writes NINA 2.1. Retrain
+`mc\nina\serialization\BinaryModelSerializer` writes NINA 2.1 for unsigned
+networks and 2.2 if any cell uses `signed: true`. Retrain
 older models; the loader rejects NINA 1.x, 2.0 and unversioned JSON.
 See [model serialization](docs/api.md#model-serialization).
 

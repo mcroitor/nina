@@ -1,4 +1,4 @@
-# Документация NiNa: `experiment/char-wide`
+# Документация NiNa: `experiment/char-signed`
 
 Начните с [установки и первого примера](readme.md). Для подключения из своего
 скрипта см. [загрузчик](AUTOLOADER.md).
@@ -11,7 +11,7 @@
 | Посчитать ошибки и градиенты | [Обратное распространение, EN](../backpropagation.md) |
 | Обучить популяцию сетей | [Генетический алгоритм](genetic_algorithm.md) |
 | Распознать ошибку по коду | [Исключения](exceptions.md) |
-| Проверить формат NINA 2.1 | [Сериализация, EN](../api.md#model-serialization) |
+| Проверить форматы NINA 2.1 и 2.2 | [Сериализация, EN](../api.md#model-serialization) |
 
 Из корня проекта выполните `php tests/test_documentation.php` для сверки
 сигнатур и примеров. Границы арифметики проверяет `php tests/test_byte_arithmetic.php`.

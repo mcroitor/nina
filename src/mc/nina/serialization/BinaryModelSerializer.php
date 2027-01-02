@@ -7,10 +7,12 @@ use mc\nina\{Cell, Layer, Network};
 use mc\nina\activation\{ReLU, Sigmoid, Tanh, Softmax};
 use mc\nina\exception\SerializationException;
 
-/** Read and write byte parameters (NINA 2.1). */
+/** Read and write unsigned (NINA 2.1) and signed or mixed (NINA 2.2) models. */
 final class BinaryModelSerializer
 {
     private const BYTE_HEADER = "NINA\x02\x01\x00\x00";
+    private const SIGNED_HEADER = "NINA\x02\x02\x00\x00";
+    private const SIGNED_FLAG = 0x80;
     private const ACTIVATIONS = [1 => ReLU::class, Sigmoid::class, Tanh::class, Softmax::class];
     private const CHUNK = 1024;
 
@@ -51,21 +53,33 @@ final class BinaryModelSerializer
             $s->require(get_class($network) === Network::class, 'unsupported network');
             $n = $network->GetNrLayers();
             $s->require($n > 0 && $n <= $this->maxLayers, 'layer count');
-            $s->write(self::BYTE_HEADER . pack('V', $n));
+            $header = self::BYTE_HEADER;
+            $remaining = $this->maxCells;
+            foreach ($network->layersInOrder() as $i => $layer) {
+                $s->context = "layer $i";
+                $s->require($layer::class === Layer::class, 'unsupported layer');
+                $count = $layer->GetSize();
+                $s->require($count > 0 && $count <= $remaining, 'cell count');
+                $remaining -= $count;
+                foreach ($layer->cellsInOrder() as $j => $cell) {
+                    $s->context = "layer $i cell $j";
+                    $s->require($cell::class === Cell::class, 'unsupported cell');
+                    if ($cell->signed) {
+                        $header = self::SIGNED_HEADER;
+                    }
+                }
+            }
+            $s->context = 'header';
+            $s->write($header . pack('V', $n));
             $this->putString($s, $network->GetName());
-            $cells = $this->maxCells;
             $weights = $this->maxWeights;
             foreach ($network->layersInOrder() as $i => $layer) {
                 $s->context = "layer $i";
-                $s->require(get_class($layer) === Layer::class, 'unsupported layer');
                 $this->putString($s, $layer->GetName());
                 $count = $layer->GetSize();
-                $s->require($count > 0 && $count <= $cells, 'cell count');
-                $cells -= $count;
                 $s->write(pack('V', $count));
                 foreach ($layer->cellsInOrder() as $j => $cell) {
                     $s->context = "layer $i cell $j";
-                    $s->require(get_class($cell) === Cell::class, 'unsupported cell');
                     $id = array_search(get_class($cell->GetActivationFunction()), self::ACTIVATIONS, true);
                     $s->require($id !== false, 'unsupported activation');
                     $this->putString($s, $cell->GetName());
@@ -76,6 +90,7 @@ final class BinaryModelSerializer
                     $keyed = !array_is_list($dna);
                     $bias = $cell->getBias();
                     $flags = (int)$keyed | 2 | ($cell->shift << 2);
+                    if ($cell->signed) $flags |= self::SIGNED_FLAG;
                     $s->write(pack('CCV', $id, $flags, $d));
                     $chunk = [];
                     foreach ($dna as $key => $weight) {
@@ -122,7 +137,9 @@ final class BinaryModelSerializer
             $size = fstat($stream)['size'] ?? -1;
             $s = new BinaryStream($stream, $size, $digest);
             $s->require($size >= 16 && $size <= $this->maxBytes, 'file size');
-            $s->require($s->read(8) === self::BYTE_HEADER, 'expected NINA 2.1 with zero flags');
+            $header = $s->read(8);
+            $s->require($header === self::BYTE_HEADER || $header === self::SIGNED_HEADER, 'expected NINA 2.1 or 2.2');
+            $hasSigned = false;
             $n = $s->u32();
             $s->require($n > 0 && $n <= $this->maxLayers && $n <= intdiv($s->remaining(), 21), 'layer count');
             $name = $this->getString($s);
@@ -144,7 +161,10 @@ final class BinaryModelSerializer
                     $s->require(isset(self::ACTIVATIONS[$id]), 'activation');
                     $class = self::ACTIVATIONS[$id];
                     $flags = ord($s->read(1));
-                    $shift = $flags >> 2;
+                    $signed = (bool) ($flags & self::SIGNED_FLAG);
+                    $s->require(!$signed || $header === self::SIGNED_HEADER, 'signed weights require NINA 2.2');
+                    $hasSigned = $hasSigned || $signed;
+                    $shift = ($flags & ~self::SIGNED_FLAG) >> 2;
                     $s->require(($flags & 2) && $shift <= 30, 'expected byte DNA with bias and valid shift');
                     $layout = $flags & 1;
                     $d = $s->u32();
@@ -155,11 +175,12 @@ final class BinaryModelSerializer
                     $s->require($d === $expectedWidth, 'incompatible input width');
                     $dna = $this->readDna($s, $layout, $d);
                     $bias = ord($s->read(1));
-                    $cells[] = new Cell($cellName, $dna, new $class(), $bias, $shift);
+                    $cells[] = new Cell($cellName, $dna, new $class(), $bias, $shift, $signed);
                     unset($dna);
                 }
                 $layers[] = new Layer($layerName, $cells);
             }
+            $s->require($hasSigned === ($header === self::SIGNED_HEADER), 'NINA 2.2 requires signed weights');
             $hash = $s->finishRead();
             return [new Network($name, $layers), $hash, $size];
         } finally {

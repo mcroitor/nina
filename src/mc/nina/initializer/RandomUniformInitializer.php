@@ -11,7 +11,6 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\initializer
  * @author Mihail Croitor
- * @version 1.0.0
  */
 class RandomUniformInitializer implements Initializer
 {

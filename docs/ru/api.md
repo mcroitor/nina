@@ -1,8 +1,19 @@
-# Справочник NiNa — `experiment/char-wide`
+# Справочник NiNa — `experiment/char-signed`
 
 PHP 8.3 или новее. Начните с [примера обучения](../byte-arithmetic.md).
 Классы ядра находятся в `mc\nina`. Для активаций, оптимизаторов и функций
 потерь используются подпространства `activation`, `optimizer` и `loss`.
+
+### Переход с предыдущих экспериментальных версий
+
+Из `mc` удалены шесть вспомогательных функций. Для работы с байтами вместо
+`char2float()` и `float2char()` используйте `ord()` и `chr()`. Чтобы сохранить
+шкалу 0…1, используйте `ord($c) / 255` и `chr((int) (max(0, min(1, $x)) * 255))`.
+При `$min <= $max` замените `limit()` на `max($min, min($max, $x))`.
+Для положительного размера вместо `array_random($size)` вызовите
+`(new mc\nina\initializer\RandomUniformInitializer())->initialize($size)`.
+Если нужны `print_array()` и `manhattan_distance()`, перенесите вывод массива
+и расчёт манхэттенского расстояния в приложение.
 
 ## Основные классы
 
@@ -10,7 +21,7 @@ PHP 8.3 или новее. Начните с [примера обучения](.
 Имена типов сокращены до имени класса.
 
 ```signatures
-Cell::__construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0, int $shift = 0)
+Cell::__construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0, int $shift = 0, bool $signed = false)
 Cell::Create(string $name, int $size, int $value = 0, ?ActivationFunction $activationFunction = null, int $bias = 0): Cell
 Cell::CalculateRaw(array $values): int
 Cell::Calculate(array $values): int
@@ -37,11 +48,16 @@ Network::calculateSparse(SparseVector $input): array
 `Cell` по умолчанию использует ReLU. У каждого нейрона есть обучаемое
 смещение, по умолчанию `0`. `null` недопустим. Фабрики `Layer` и `Network`
 создают нулевые веса и смещения. `initializeWeights()` заменяет веса
-и обнуляет смещения.
+и обнуляет смещения. Инициализаторы возвращают хранимые байты.
+Для знаковых клеток можно реализовать `initializer\SignedInitializer`.
+Встроенные He и Xavier вызывают `initialize()` и при знаковой инициализации,
+в том числе у наследников с переопределённым методом.
 
 Веса и смещения ограничены диапазоном 0…255. `applyDeltas()` принимает
 знаковые приращения, `updateWeights()` — знаковые целочисленные градиенты.
 `CalculateRaw()` вычисляет `bias + round(Σ xᵢwᵢ / 2^shift)`, `shift` от 0 до 30.
+При `signed: true` вес `wᵢ = dna[i] − 128`. Фабрика `Cell::fromSignedWeights()`
+принимает коэффициенты −128…127, `GetDna()` всегда возвращает байты.
 `Calculate()` применяет активацию. `ForwardPass()` дополнительно кеширует
 вход, сумму и результат. После изменения параметров нужен новый проход.
 
@@ -75,6 +91,8 @@ BackpropagationTrainer::computeSparseParameterGradients(SparseVector $input, arr
 BackpropagationTrainer::trainSparseSingle(SparseVector $input, array $expected): int
 BackpropagationTrainer::trainSparseBatch(array $trainingData, int $epochs, ?float $targetLoss = null, int $batchSize = 1): array
 optimizer\BiasAwareOptimizer::updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void
+optimizer\CheckpointableOptimizer::optimizerRollback(): Closure
+initializer\SignedInitializer::initializeSigned(int $size, int $fanIn, int $fanOut): array
 Trainer::__construct(Network $network, int $pull, int|float $mutationRate = 10)
 Trainer::Train(array|string $input, array|string $expected): void
 Trainer::TrainBatch(array $samples): void
@@ -103,6 +121,13 @@ MSE и CrossEntropy приведены в [описании арифметики
 и `biases[слой][нейрон]`. У каждого нейрона есть градиент смещения.
 Параметры и состояние оптимизатора при расчёте градиентов сохраняются.
 
+При ошибке применения шага тренер восстанавливает веса и смещения
+текущего мини-пакета. SGD, Adam и RMSprop также восстанавливают моменты,
+счётчики и дробные остатки. Успешные предыдущие шаги сохраняются.
+Собственный оптимизатор может реализовать `optimizer\CheckpointableOptimizer`:
+`optimizerRollback()` возвращает замыкание для восстановления его состояния.
+После ошибки нужен новый прямой проход.
+
 Для разреженного входа используйте `vector\SparseVector`. В результате
 `computeSparseParameterGradients()` только строки весов первого слоя
 представлены `SparseVector`. Обновление требует встроенного SGD без
@@ -130,8 +155,9 @@ serialization\BinaryModelSerializer::load(string $path): Network
 serialization\BinaryModelSerializer::loadWithDigest(string $path): array
 ```
 
-Поддерживаются только NINA 2.1 и JSON с `format: "nina-wide-2.1"` в каждом
-нейроне, обязательными `activation`, `shift`, целыми весами и смещениями 0…255.
+Поддерживаются NINA 2.1 (обычные веса) и 2.2 (есть знаковые веса).
+JSON требует `format` (`nina-wide-2.1` или `nina-signed-2.2`) в каждом
+нейроне, `activation`, `shift`, целые коды весов и смещения 0…255.
 Для вещественных моделей требуется обучение с нуля.
 `loadWithDigest()` возвращает сеть, двоичный SHA-256 и размер файла.
 

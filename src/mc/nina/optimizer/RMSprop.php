@@ -15,17 +15,13 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
+class RMSprop extends AbstractOptimizer implements CheckpointableOptimizer
 {
     use ParameterUpdates;
     private float $alpha;
     private float $epsilon;
     private float $momentum;
-
-    private \WeakMap $v;
-    private \WeakMap $momentumBuffer;
 
     /**
      * @param float $alpha Smoothing constant / decay factor (default 0.99)
@@ -42,8 +38,6 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
-        $this->v = new \WeakMap();
-        $this->momentumBuffer = new \WeakMap();
         $this->setAlpha($alpha);
         $this->setEpsilon($epsilon);
         $this->setMomentum($momentum);
@@ -93,49 +87,20 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
         return $this->momentum;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
     {
-        $cellKey = $cell;
-        $size = $cell->GetSize() + 1;
-
-        if (!isset($this->v[$cellKey])) {
-            $this->v[$cellKey] = array_fill(0, $size, 0.0);
-        }
-        if ($this->momentum > 0.0 && !isset($this->momentumBuffer[$cellKey])) {
-            $this->momentumBuffer[$cellKey] = array_fill(0, $size, 0.0);
-        }
-
         $deltas = [];
         foreach ($gradients as $i => $g) {
-            // Update moving average of squared gradients: v = alpha * v + (1 - alpha) * g^2
-            $this->v[$cellKey][$i] = $this->alpha * $this->v[$cellKey][$i] + (1.0 - $this->alpha) * ($g * $g);
-
-            $normG = $g / (sqrt($this->v[$cellKey][$i]) + $this->epsilon);
-
-            if ($this->momentum > 0.0) {
-                $this->momentumBuffer[$cellKey][$i] = $this->momentum * $this->momentumBuffer[$cellKey][$i] + $normG;
-                $step = $this->momentumBuffer[$cellKey][$i];
-            } else {
-                $step = $normG;
+            if ($regularize && $i !== $biasIndex) {
+                $g /= \mc\FIXED_ONE;
             }
-
-            $deltas[] = -$learningRate * $step;
+            $v = $state['v'][$i] = $this->alpha * ($state['v'][$i] ?? 0.0) + (1.0 - $this->alpha) * ($g * $g);
+            $step = $g / (sqrt($v) + $this->epsilon);
+            if ($this->momentum > 0.0) {
+                $step = $state['velocity'][$i] = $this->momentum * ($state['velocity'][$i] ?? 0.0) + $step;
+            }
+            $deltas[] = -$rate * $step;
         }
-
-        $this->commitDeltas($cell, $deltas);
-    }
-
-    public function reset(): void
-    {
-        $this->remainders = null;
-        $this->v = new \WeakMap();
-        $this->momentumBuffer = new \WeakMap();
-    }
-
-    public function __clone()
-    {
-        if ($this->remainders) $this->remainders = clone $this->remainders;
-        $this->v = clone $this->v;
-        $this->momentumBuffer = clone $this->momentumBuffer;
+        return $deltas;
     }
 }

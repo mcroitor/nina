@@ -20,10 +20,10 @@ use mc\nina\exception\NetworkException;
 use mc\nina\loss\LossFunction;
 use mc\nina\activation\Softmax;
 use mc\nina\loss\CrossEntropy;
-use mc\nina\loss\MeanSquaredError;
 use mc\nina\vector\SparseVector;
 use mc\nina\optimizer\Optimizer;
 use mc\nina\optimizer\BiasAwareOptimizer;
+use mc\nina\optimizer\CheckpointableOptimizer;
 use mc\nina\optimizer\SGD;
 use function mc\byte;
 use function mc\rounded_div;
@@ -32,85 +32,12 @@ use mc\nina\schedule\LearningRateSchedule;
 use mc\nina\schedule\ConstantSchedule;
 
 /**
- * Neural network trainer using backpropagation algorithm
+ * Backpropagation with signed integer gradients and per-cell weight and bias updates.
  *
- * Implements the backpropagation algorithm for training neural networks through
- * gradient descent. Unlike the genetic algorithm trainer, this trainer uses
- * mathematical gradient computation to optimize network weights.
- *
- * ## Algorithm Overview
- *
- * ### Forward Pass
- * 1. Input propagates through network layer by layer
- * 2. Each layer's activations and weighted sums are cached
- * 3. Final output is computed and cached
- *
- * ### Backward Pass
- * 1. Compute loss between predicted and expected outputs
- * 2. Calculate output layer gradients using loss derivative
- * 3. Propagate gradients backward through hidden layers
- * 4. Update weights using computed gradients and learning rate
- *
- * ### Training Process
- * - Multiple epochs with forward and backward passes
- * - Learning rate controls step size of weight updates
- * - Loss tracking enables convergence monitoring
- * - Early stopping available based on loss threshold
- *
- * ## Mathematical Foundation
- *
- * ### Gradient Computation
- * For layer l with weights W, the gradient is:
- * ∇W[l] = δ[l] × a[l-1]^T
- *
- * Where δ[l] is the error signal:
- * - Output layer: δ[L] = ∇loss × σ'(z[L])
- * - Hidden layers: δ[l] = (W[l+1]^T × δ[l+1]) ⊙ σ'(z[l])
- *
- * ### Weight Update Rule
- * Plain SGD: clamp(W + round(-α × gradient), 0, 255).
- * The chain rule uses fixed-point slopes and signed integer gradients.
- *
- * @package mc\nina
  * @author Mihail Croitor
- * @version 1.0
- * @since 0.3.0
- *
- * @example Basic training setup:
- * ```php
- * $network = new Network('demo', [new Layer('output', [new Cell('x', [2, 3], null, 1)])]);
- * $lossFunction = new MeanSquaredError();
- * $trainer = new BackpropagationTrainer($network, $lossFunction, 0.25);
- *
- * // Train on single example
- * $input = [1, 0];
- * $expected = [5];
- * $trainer->trainSingle($input, $expected);
- *
- * // Get updated network
- * $trainedNetwork = $trainer->getNetwork();
- * ```
- *
- * @example Batch training with monitoring:
- * ```php
- * $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01);
- *
- * $trainingData = [
- *     [[1, 2], [9]],
- *     [[8, 3], [1]],
- *     [[5, 7], [6]]
- * ];
- *
- * $losses = $trainer->trainBatch($trainingData, 100); // 100 epochs
- * echo "Final loss: " . end($losses) . "\n";
- * ```
  */
 class BackpropagationTrainer
 {
-    /**
-     * Neural network being trained
-     * @var Network
-     */
     private Network $network;
 
     /** Only a complete forward pass can supply inputs for a weight update. */
@@ -119,81 +46,23 @@ class BackpropagationTrainer
     private array $lastPrediction = [];
     private bool $fusedOutput = false;
 
-    /**
-     * Loss function for computing gradients
-     * @var LossFunction
-     */
     private LossFunction $lossFunction;
-
-    /**
-     * Learning rate for gradient descent
-     * @var float
-     */
     private float $learningRate;
-
-    /**
-     * Initial base learning rate
-     * @var float
-     */
     private float $initialLearningRate;
-
-    /**
-     * Weight optimizer (SGD, Adam, RMSprop)
-     * @var Optimizer
-     */
     private Optimizer $optimizer;
-
-    /**
-     * Learning rate decay schedule
-     * @var LearningRateSchedule
-     */
     private LearningRateSchedule $lrSchedule;
 
-    /**
-     * Training loss history
-     * @var array<int>
-     */
+    /** @var list<int> */
     private array $lossHistory = [];
-
-    /**
-     * Current epoch number
-     * @var int
-     */
     private int $currentEpoch = 0;
-
-    /**
-     * Maximum absolute value for gradient clipping by value
-     * @var float|null
-     */
     private ?float $clipValue = null;
-
-    /**
-     * Maximum Euclidean norm for gradient clipping by norm
-     * @var float|null
-     */
     private ?float $clipNorm = null;
 
     /**
-     * Creates a new backpropagation trainer
+     * Defaults to plain SGD and a constant learning rate.
      *
-     * @param Network $network Neural network to train
-     * @param LossFunction $lossFunction Loss function for computing gradients
-     * @param float $learningRate Learning rate in (0, 1]
-     * @param Optimizer|null $optimizer Weight optimizer (defaults to SGD)
-     * @param LearningRateSchedule|null $lrSchedule Learning rate schedule (defaults to ConstantSchedule)
-     *
-     * @throws ValidationException If the rate is non-finite
-     * @throws ComputationException If the rate is outside (0, 1]
-     *
-     * @example
-     * ```php
-     * $network = Network::Create("test", 2, 5);
-     * $trainer = new BackpropagationTrainer(
-     *     $network,
-     *     new MeanSquaredError(),
-     *     0.001 // Learning rate
-     * );
-     * ```
+     * @throws ValidationException For a non-finite rate.
+     * @throws ComputationException For a rate outside (0, 1].
      */
     public function __construct(
         Network $network,
@@ -207,80 +76,34 @@ class BackpropagationTrainer
         $this->assignLearningRate($learningRate);
         $this->optimizer = $optimizer ?? new SGD();
         $this->lrSchedule = $lrSchedule ?? new ConstantSchedule();
-        $this->lossHistory = [];
-        $this->currentEpoch = 0;
     }
 
-    /**
-     * Returns the neural network being trained
-     *
-     * @return Network Current network with updated weights
-     *
-     * @example
-     * ```php
-     * $trainer = new BackpropagationTrainer($network, $loss, 0.01);
-     * $trainer->trainSingle($input, $target);
-     * $updatedNetwork = $trainer->getNetwork();
-     * ```
-     */
     public function getNetwork(): Network
     {
         return $this->network;
     }
 
-    /**
-     * Returns the neural network being trained (alias for getNetwork)
-     *
-     * @return Network The neural network
-     */
+    /** Alias of getNetwork(). */
     public function getTrainedNetwork(): Network
     {
         return $this->network;
     }
 
-    /**
-     * Returns the loss function used for training
-     *
-     * @return LossFunction Current loss function
-     *
-     * @example
-     * ```php
-     * $lossFunction = $trainer->getLossFunction();
-     * echo "Using loss: " . $lossFunction->getName() . "\n";
-     * ```
-     */
     public function getLossFunction(): LossFunction
     {
         return $this->lossFunction;
     }
 
-    /**
-     * Returns the current learning rate
-     *
-     * @return float Current learning rate value
-     *
-     * @example
-     * ```php
-     * $currentLR = $trainer->getLearningRate();
-     * echo "Learning rate: {$currentLR}\n";
-     * ```
-     */
     public function getLearningRate(): float
     {
         return $this->learningRate;
     }
 
     /**
-     * Sets a new learning rate
+     * Set both the current rate and the base rate for the schedule.
      *
-     * @param float $learningRate New base rate in (0, 1] for updates and schedules
-     *
-     * @throws ComputationException If learning rate is invalid
-     *
-     * @example
-     * ```php
-     * $trainer->setLearningRate(0.001); // Reduce learning rate
-     * ```
+     * @throws ValidationException For a non-finite rate.
+     * @throws ComputationException For a rate outside (0, 1].
      */
     public function setLearningRate(float $learningRate): void
     {
@@ -316,100 +139,55 @@ class BackpropagationTrainer
         $this->initialLearningRate = $learningRate;
     }
 
-    /**
-     * Returns the optimizer used for weight updates
-     *
-     * @return Optimizer
-     */
     public function getOptimizer(): Optimizer
     {
         return $this->optimizer;
     }
 
-    /**
-     * Sets a new optimizer for weight updates
-     *
-     * @param Optimizer $optimizer
-     */
     public function setOptimizer(Optimizer $optimizer): void
     {
         $this->optimizer = $optimizer;
     }
 
-    /**
-     * Returns the learning rate schedule
-     *
-     * @return LearningRateSchedule
-     */
     public function getLearningRateSchedule(): LearningRateSchedule
     {
         return $this->lrSchedule;
     }
 
-    /**
-     * Sets a learning rate schedule
-     *
-     * @param LearningRateSchedule $lrSchedule
-     */
     public function setLearningRateSchedule(LearningRateSchedule $lrSchedule): void
     {
         $this->lrSchedule = $lrSchedule;
     }
 
-    /**
-     * Sets L2 weight decay regularization factor on current optimizer
-     *
-     * @param float $weightDecay
-     */
+    /** Set L2 regularization on the current optimizer. */
     public function setWeightDecay(float $weightDecay): void
     {
         $this->optimizer->setWeightDecay($weightDecay);
     }
 
-    /**
-     * Gets L2 weight decay regularization factor from current optimizer
-     *
-     * @return float
-     */
     public function getWeightDecay(): float
     {
         return $this->optimizer->getWeightDecay();
     }
 
-    /**
-     * Sets L1 regularization factor on current optimizer
-     *
-     * @param float $l1
-     */
     public function setL1Regularization(float $l1): void
     {
         $this->optimizer->setL1($l1);
     }
 
-    /**
-     * Gets L1 regularization factor from current optimizer
-     *
-     * @return float
-     */
     public function getL1Regularization(): float
     {
         return $this->optimizer->getL1();
     }
 
-    /**
-     * Resets optimizer and schedule states
-     */
+    /** Reset the optimizer and learning rate schedule. */
     public function resetOptimizer(): void
     {
         $this->optimizer->reset();
         $this->lrSchedule->reset();
     }
 
-    /**
-     * Sets maximum absolute value for gradient clipping (by value)
-     *
-     * @param float|null $clipValue Positive number or null to disable
-     */
+    /** Positive absolute gradient limit, or null to disable. */
     public function setClipValue(?float $clipValue): void
     {
         if ($clipValue !== null && ($clipValue <= 0.0 || !is_finite($clipValue))) {
@@ -423,11 +201,7 @@ class BackpropagationTrainer
         return $this->clipValue;
     }
 
-    /**
-     * Sets maximum Euclidean norm for gradient clipping (by norm)
-     *
-     * @param float|null $clipNorm Positive number or null to disable
-     */
+    /** Positive Euclidean norm limit per cell, or null to disable. */
     public function setClipNorm(?float $clipNorm): void
     {
         if ($clipNorm !== null && ($clipNorm <= 0.0 || !is_finite($clipNorm))) {
@@ -442,9 +216,9 @@ class BackpropagationTrainer
     }
 
     /**
-     * Applies gradient clipping to weight gradients array
+     * Clip weights and bias together, first by value and then by norm.
      *
-     * @param array<int> &$gradients
+     * @param array<int, int> $gradients Dense or indexed weight gradients.
      */
     private function applyGradientClipping(array &$gradients, int &$db): void
     {
@@ -468,47 +242,19 @@ class BackpropagationTrainer
         $db = (int) ($db * $factor);
     }
 
-    /**
-     * Returns the training loss history
-     *
-     * @return array<int> Array of loss values from each training step
-     *
-     * @example
-     * ```php
-     * $trainer->trainBatch($data, 50);
-     * $losses = $trainer->getLossHistory();
-     * echo "Loss decreased from " . $losses[0] . " to " . end($losses) . "\n";
-     * ```
-     */
+    /** @return list<int> Losses recorded by single-example updates. */
     public function getLossHistory(): array
     {
         return $this->lossHistory;
     }
 
-    /**
-     * Returns the current epoch number
-     *
-     * @return int Current epoch (starts from 0)
-     *
-     * @example
-     * ```php
-     * echo "Currently at epoch: " . $trainer->getCurrentEpoch() . "\n";
-     * ```
-     */
+    /** Zero-based epoch index. */
     public function getCurrentEpoch(): int
     {
         return $this->currentEpoch;
     }
 
-    /**
-     * Clears the training history and resets epoch counter
-     *
-     * @example
-     * ```php
-     * $trainer->clearHistory();
-     * // Fresh start for new training session
-     * ```
-     */
+    /** Clear loss history and reset the epoch counter. */
     public function clearHistory(): void
     {
         $this->lossHistory = [];
@@ -516,25 +262,11 @@ class BackpropagationTrainer
     }
 
     /**
-     * Performs forward pass through the network with caching
+     * Cache a dense pass for backwardPass().
      *
-     * Propagates input through all layers while caching intermediate
-     * results needed for backpropagation. This includes weighted sums,
-     * activations, and inputs for each layer.
-     *
-     * @param array $input Input vector for the network
-     *
-     * @return array Output vector from the final layer
-     *
-     * @throws NetworkException If forward pass fails
-     * @throws ValidationException If input is invalid
-     *
-     * @example
-     * ```php
-     * $input = [1, 5, 8];
-     * $output = $trainer->forwardPass($input);
-     * // Network state is now cached for backward pass
-     * ```
+     * @return list<int> Final layer activations.
+     * @throws NetworkException If the forward pass fails.
+     * @throws ValidationException For empty input.
      */
     public function forwardPass(array $input): array
     {
@@ -550,7 +282,6 @@ class BackpropagationTrainer
                 throw ValidationException::invalidValue('input', 'empty array', 'non-empty array');
             }
 
-            // Get network layers
             $numLayers = $this->network->GetNrLayers();
             if ($numLayers === 0) {
                 throw NetworkException::invalidArchitecture('network has no layers');
@@ -558,7 +289,6 @@ class BackpropagationTrainer
 
             $currentInput = $input;
 
-            // Process each layer with caching
             for ($layerIndex = 0; $layerIndex < $numLayers; $layerIndex++) {
                 $layer = $this->network->GetLayer($layerIndex);
                 $numCells = $layer->GetSize();
@@ -615,27 +345,11 @@ class BackpropagationTrainer
     }
 
     /**
-     * Performs backward pass to compute and apply gradients
+     * Pass the unchanged prediction from the latest dense forwardPass(). An update consumes the cache.
      *
-     * Implements the backpropagation algorithm to compute gradients for all
-     * network weights and applies them using gradient descent. This includes:
-     * 1. Computing output layer gradients from loss derivative
-     * 2. Propagating gradients backward through hidden layers
-     * 3. Updating all weights using computed gradients
-     *
-     * @param array $predicted Network output from forward pass
-     * @param array $expected Target output values
-     *
-     * @throws NetworkException If backward pass fails
-     * @throws ComputationException If gradient computation fails
-     * @throws ValidationException If inputs are invalid
-     *
-     * @example
-     * ```php
-     * $predicted = $trainer->forwardPass($input);
-     * $trainer->backwardPass($predicted, $expected);
-     * // Network weights are now updated
-     * ```
+     * @throws NetworkException For a stale cache, incompatible optimizer or failed update.
+     * @throws ComputationException If gradient computation fails.
+     * @throws ValidationException For empty or mismatched vectors.
      */
     public function backwardPass(array $predicted, array $expected): void
     {
@@ -665,9 +379,7 @@ class BackpropagationTrainer
             $weights = $biases = [];
             $this->writeGradientsFromCache($predicted, $expected, $weights, $biases, false);
             $this->commitBatch($weights, $biases, 1, false, true);
-        } catch (NetworkException $e) {
-            throw $e;
-        } catch (ComputationException $e) {
+        } catch (NetworkException|ComputationException $e) {
             throw $e;
         } catch (\Exception $e) {
             throw NetworkException::incompatibleOperation(
@@ -678,13 +390,9 @@ class BackpropagationTrainer
     }
 
     /**
-     * Computes gradients for all weights in the network without updating them.
-     * Useful for gradient inspection, mini-batch accumulation, and verification.
+     * Compute weight gradients without updating the network.
      *
-     * @param array $input Input vector
-     * @param array $expected Expected output vector
-     *
-     * @return array<int, array<int, array<int>>> Gradients indexed by [layerIndex][cellIndex]
+     * @return array<int, array<int, list<int>>> Indexed by layer, cell and weight.
      */
     public function computeGradients(array $input, array $expected): array
     {
@@ -810,11 +518,6 @@ class BackpropagationTrainer
             }
         }
         throw NetworkException::incompatibleOperation('bias', 'Optimizer must implement updateWithBias');
-    }
-
-    private function applyUpdate(Cell $cell, array $weights, int $bias): void
-    {
-        $this->optimizer->updateWithBias($cell, $weights, $bias, $this->learningRate);
     }
 
     private function requireFreshCache(string $operation): void
@@ -976,11 +679,12 @@ class BackpropagationTrainer
 
                 if ($layerIndex > 0) {
                     $cellWeights = $cell->GetDna();
+                    $zero = $cell->zeroPoint();
                     if ($nextGradient === null) {
                         $nextGradient = array_fill(0, count($cellWeights), 0);
                     }
                     for ($i = 0; $i < count($cellWeights); $i++) {
-                        $product = wide_int($cellWeights[$i] * $localGradient);
+                        $product = wide_int(($cellWeights[$i] - $zero) * $localGradient);
                         $nextGradient[$i] = wide_int($nextGradient[$i]
                             + ($divisor === 1 ? $product : rounded_div($product, $divisor)));
                     }
@@ -991,25 +695,9 @@ class BackpropagationTrainer
     }
 
     /**
-     * Trains the network on a single input-output example
+     * Apply one update and record the loss computed before the update.
      *
-     * Performs one complete training step including forward pass,
-     * loss computation, backward pass, and weight updates.
-     *
-     * @param array $input Input vector
-     * @param array $expected Expected output vector
-     *
-     * @return int Computed loss for this training example
-     *
-     * @throws TrainingException If training step fails
-     *
-     * @example
-     * ```php
-     * $input = [2, 8];
-     * $expected = [1, 9];
-     * $loss = $trainer->trainSingle($input, $expected);
-     * echo "Training loss: {$loss}\n";
-     * ```
+     * @throws TrainingException If training fails.
      */
     public function trainSingle(array $input, array $expected): int
     {
@@ -1022,21 +710,13 @@ class BackpropagationTrainer
         }
 
         try {
-            // Forward pass
             $predicted = $this->forwardPass($input);
-
-            // Compute loss
             $loss = $this->fusedOutput ? $this->lossFromLastForward($expected)
                 : $this->lossFunction->calculate($predicted, $expected);
-
-            // Backward pass and weight updates
             $this->backwardPass($predicted, $expected);
-
-            // Record loss
             $this->lossHistory[] = $loss;
 
             return $loss;
-
         } catch (NetworkException $e) {
             throw TrainingException::convergenceError(
                 $this->currentEpoch,
@@ -1058,33 +738,15 @@ class BackpropagationTrainer
     }
 
     /**
-     * Trains the network on a batch of training examples
+     * Validate the full dataset before training. Average the last partial batch by its actual size.
      *
-     * Performs multiple epochs of training on the provided dataset.
-     * Each epoch processes all training examples once.
-     *
-     * @param array $trainingData Pairs of dense input and target lists matching network widths
-     * @param int $epochs Number of training epochs (1-10000)
-     * @param float|null $targetLoss Optional finite, non-negative early stopping threshold
-     * @param int $batchSize Size of mini-batch for gradient updates (1 = online SGD)
-     *
-     * @return list<int> Rounded mean byte loss for each epoch
-     *
-     * @throws TrainingException If batch training fails
-     * @throws ValidationException If parameters are invalid
-     *
-     * @example
-     * ```php
-     * $data = [
-     *     [[0, 0], [0]],  // XOR training data
-     *     [[0, 1], [1]],
-     *     [[1, 0], [1]],
-     *     [[1, 1], [0]]
-     * ];
-     *
-     * $epochLosses = $trainer->trainBatch($data, 1000, 0.01);
-     * echo "Training completed. Final loss: " . end($epochLosses) . "\n";
-     * ```
+     * @param array<array{list<int|float>, list<int|float>}> $trainingData Dense input and target pairs.
+     * @param int $epochs Maximum epochs (1–10000).
+     * @param float|null $targetLoss Stop when the mean epoch loss reaches this threshold.
+     * @param int $batchSize Positive number of samples per update.
+     * @return list<int> Mean loss per completed epoch.
+     * @throws TrainingException For invalid data or failed training.
+     * @throws ValidationException For invalid training parameters.
      */
     public function trainBatch(array $trainingData, int $epochs, ?float $targetLoss = null, int $batchSize = 1): array
     {
@@ -1117,25 +779,38 @@ class BackpropagationTrainer
         if ($sparse) {
             $this->checkSparseOptimizer();
         }
-        for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
-            $layer = $this->network->GetLayer($l);
-            for ($c = 0; $c < $layer->GetSize(); ++$c) {
-                $row = &$weights[$l][$c];
-                $db = $biases[$l][$c];
+        $optimizer = $this->optimizer;
+        $undo = [];
+        if ($optimizer instanceof CheckpointableOptimizer) {
+            $undo[] = $optimizer->optimizerRollback();
+        }
+        try {
+            for ($l = 0; $l < $this->network->GetNrLayers(); ++$l) {
+                $layer = $this->network->GetLayer($l);
                 $indexed = $sparse && $l === 0;
-                if (!$single) {
-                    self::averageGradients($row, $count);
-                    $db = rounded_div($db, $count);
-                    $this->applyGradientClipping($row, $db);
+                for ($c = 0; $c < $layer->GetSize(); ++$c) {
+                    $row = &$weights[$l][$c];
+                    $db = $biases[$l][$c];
+                    if (!$single) {
+                        self::averageGradients($row, $count);
+                        $db = rounded_div($db, $count);
+                        $this->applyGradientClipping($row, $db);
+                    }
+                    $cell = $layer->GetCell($c);
+                    $undo[] = $cell->parameterRollback($indexed ? $row : null);
+                    if ($indexed) {
+                        $optimizer->updateSparse($cell, $row, $db, $this->learningRate);
+                    } else {
+                        $optimizer->updateWithBias($cell, $row, $db, $this->learningRate);
+                    }
+                    unset($row);
                 }
-                $cell = $layer->GetCell($c);
-                if ($indexed) {
-                    $this->optimizer->updateSparse($cell, $row, $db, $this->learningRate);
-                } else {
-                    $this->applyUpdate($cell, $row, $db);
-                }
-                unset($row);
             }
+        } catch (\Throwable $error) {
+            while ($restore = array_pop($undo)) {
+                $restore();
+            }
+            throw $error;
         }
     }
 
@@ -1237,11 +912,9 @@ class BackpropagationTrainer
                     }
                 }
 
-                // Compute average loss for this epoch
                 $avgLoss = byte(rounded_div($epochTotalLoss, $exampleCount));
                 $epochLosses[] = $avgLoss;
 
-                // Check for early stopping
                 if ($targetLoss !== null && $avgLoss <= $targetLoss) {
                     break;
                 }

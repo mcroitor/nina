@@ -121,7 +121,7 @@ try {
 // No counter or test hook is present in the production loop.
 $code = file_get_contents(__DIR__ . '/../src/mc/nina/cell.php');
 $code = preg_replace('/\bclass Cell\b/', 'class ProductProbe', $code);
-$op = '$result += $value * $this->dna[$i];';
+$op = '$result += $value * ($this->dna[$i] - $zero);';
 $code = str_replace($op, '++$GLOBALS["products"]; ' . $op, $code, $sites);
 checkSparse($sites === 1, 'SI-E update instrumentation for the product loop');
 $probe = tempnam(sys_get_temp_dir(), 'nina');

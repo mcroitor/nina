@@ -9,23 +9,55 @@ use mc\nina\exception\ValidationException;
 /** Shared dispatch. The last optimizer slot is private state, never part of DNA. */
 trait ParameterUpdates
 {
-    /** Signed Q16 fractions keyed by cell and coordinate. Never serialized with the model. */
-    private ?\WeakMap $remainders = null;
+    /** Per-cell moments, clocks and signed Q16 step remainders. Values are arrays of scalars. */
+    private ?\WeakMap $states = null;
+
+    public function optimizerRollback(): \Closure
+    {
+        $before = $this->states === null ? null : clone $this->states;
+        return function () use ($before): void {
+            $this->states = $before;
+        };
+    }
+
+    public function reset(): void
+    {
+        $this->states = null;
+    }
+
+    public function __clone()
+    {
+        if ($this->states !== null) {
+            $this->states = clone $this->states;
+        }
+    }
 
     public function update(Cell $cell, array $gradients, float $learningRate): void
     {
-        $this->stepParameters($cell, $this->prepareGradients($cell, $gradients, $learningRate), $learningRate);
+        $this->stepParameters($cell, $gradients, null, $learningRate);
     }
 
     public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void
     {
-        $prepared = $this->prepareGradients($cell, $gradients, $learningRate);
-        $prepared[] = $biasGradient;
-        $this->stepParameters($cell, $prepared, $learningRate);
+        $this->stepParameters($cell, $gradients, $biasGradient, $learningRate);
+    }
+
+    private function stepParameters(Cell $cell, array $gradients, ?int $biasGradient, float $rate): void
+    {
+        $regularize = $this->weightDecay > 0 || $this->l1 > 0;
+        $prepared = $this->prepareGradients($cell, $gradients, $rate, $regularize);
+        $biasIndex = count($prepared);
+        if ($biasGradient !== null) {
+            $prepared[] = $biasGradient;
+        }
+        // Only publish a new row once the entire update succeeds. Never modify a WeakMap row by reference.
+        $state = $this->states[$cell] ?? [];
+        $deltas = $this->calculateDeltas($prepared, $rate, $biasIndex, $regularize, $state);
+        $this->commitDeltas($cell, $deltas, $state);
     }
 
     /** Decode the entire row before advancing any optimizer state. */
-    private function prepareGradients(Cell $cell, array $gradients, float $learningRate): array
+    private function prepareGradients(Cell $cell, array $gradients, float $learningRate, bool $regularize): array
     {
         $this->validateLearningRate($learningRate);
         $dna = $cell->GetDna();
@@ -35,7 +67,7 @@ trait ParameterUpdates
         if (!array_is_list($gradients) || !array_is_list($dna)) {
             throw ValidationException::invalidValue('gradients or DNA', 'non-list', 'dense list');
         }
-        $regularize = $this->weightDecay > 0 || $this->l1 > 0;
+        $zero = $cell->zeroPoint();
         $prepared = [];
         foreach ($gradients as $i => $gradient) {
             if (!is_numeric($gradient)) {
@@ -43,15 +75,14 @@ trait ParameterUpdates
             }
             // Unary plus converts numeric strings while preserving integer precision.
             $g = \mc\gradient(+$gradient);
-            $prepared[] = $regularize ? $this->applyRegularization($g, $dna[$i]) : $g;
+            $prepared[] = $regularize ? $this->applyRegularization($g, $dna[$i] - $zero) : $g;
         }
         return $prepared;
     }
 
-    private function commitDeltas(Cell $cell, array $deltas, bool $sparse = false): void
+    private function commitDeltas(Cell $cell, array $deltas, array $state, bool $sparse = false): void
     {
-        $this->remainders ??= new \WeakMap();
-        $rest = $this->remainders[$cell] ?? [];
+        $rest = $state['rest'] ?? [];
         $last = $cell->GetSize();
         $steps = [];
         foreach ($deltas as $i => $delta) {
@@ -85,6 +116,8 @@ trait ParameterUpdates
             $cell->applyDeltas($steps);
             if ($joint) $cell->setBias($cell->getBias() + $biasStep);
         }
-        $this->remainders[$cell] = $rest;
+        $state['rest'] = $rest;
+        $this->states ??= new \WeakMap();
+        $this->states[$cell] = $state;
     }
 }

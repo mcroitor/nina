@@ -13,15 +13,12 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class SGD extends AbstractOptimizer implements BiasAwareOptimizer
+class SGD extends AbstractOptimizer implements CheckpointableOptimizer
 {
     use ParameterUpdates;
     private float $momentum;
     private bool $nesterov;
-    /** Velocity buffers keyed by cell identity. */
-    private \WeakMap $velocities;
 
     /**
      * @param float $momentum Momentum factor (0 <= momentum < 1, default 0.0)
@@ -36,7 +33,6 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
-        $this->velocities = new \WeakMap();
         $this->setMomentum($momentum);
         $this->nesterov = $nesterov;
     }
@@ -69,33 +65,24 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         $this->nesterov = $nesterov;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
     {
-        $cellKey = $cell;
-        $size = $cell->GetSize() + 1;
-        if ($this->momentum > 0.0 && !isset($this->velocities[$cellKey])) {
-            $this->velocities[$cellKey] = array_fill(0, $size, 0.0);
-        }
-
         $deltas = [];
         foreach ($gradients as $i => $g) {
+            if ($regularize && $i !== $biasIndex) {
+                $g /= \mc\FIXED_ONE;
+            }
             if ($this->momentum > 0.0) {
-                // v = momentum * v + g
-                $this->velocities[$cellKey][$i] = $this->momentum * $this->velocities[$cellKey][$i] + $g;
-                if ($this->nesterov) {
-                    $step = $this->momentum * $this->velocities[$cellKey][$i] + $g;
-                } else {
-                    $step = $this->velocities[$cellKey][$i];
-                }
+                $v = $this->momentum * ($state['velocity'][$i] ?? 0.0) + $g;
+                $state['velocity'][$i] = $v;
+                $step = $this->nesterov ? $this->momentum * $v + $g : $v;
             } else {
                 $step = $g;
             }
 
-            // Weight delta: -learningRate * step
-            $deltas[] = -$learningRate * $step;
+            $deltas[] = -$rate * $step;
         }
-
-        $this->commitDeltas($cell, $deltas);
+        return $deltas;
     }
 
     /** @internal Plain SGD only; sparse training validates the optimizer configuration. */
@@ -110,18 +97,6 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
             $steps[$i] = -$rate * $g;
         }
         $steps[$cell->GetSize()] = -$rate * $db;
-        $this->commitDeltas($cell, $steps, true);
-    }
-
-    public function reset(): void
-    {
-        $this->remainders = null;
-        $this->velocities = new \WeakMap();
-    }
-
-    public function __clone()
-    {
-        if ($this->remainders) $this->remainders = clone $this->remainders;
-        $this->velocities = clone $this->velocities;
+        $this->commitDeltas($cell, $steps, $this->states[$cell] ?? [], true);
     }
 }

@@ -1,4 +1,4 @@
-# NiNa API — `experiment/char-wide`
+# NiNa API — `experiment/char-signed`
 
 PHP 8.3+. Run each example separately from the repository root.
 The public classes below are in `mc\nina` unless a subnamespace is shown.
@@ -10,6 +10,10 @@ The [historical reference](api-float.md) describes the floating-point implementa
 `Cell` takes a nonempty name, a nonempty DNA array, an optional activation
 (default ReLU) and a trainable integer bias initialized to zero by default.
 Use dense zero-based lists for computation. Bias cannot be disabled.
+`Cell::fromSignedWeights('x', [-2, 3], bias: 8)` accepts effective weights
+in −128…127. This is equivalent to `new Cell('x', [126, 131], bias: 8, signed: true)`.
+The constructor and DNA accessors always use stored bytes. Subtract `zeroPoint()`
+(128 for signed cells, otherwise 0) for the effective weight. Bias stays unsigned.
 `GetDna()`, `GetValue()` and `getBias()` expose byte parameters.
 `Cell::Create` clamps its integer `$value` and `$bias` to 0…255.
 
@@ -41,6 +45,12 @@ builds equal-width square layers. `initializeWeights()` replaces DNA and
 resets biases to zero. `Calculate()` rejects empty lists, pads short dense inputs with
 zeros or discards excess values. `GetLayerSize()` counts first-layer cells;
 `GetLayer(0)->GetCell(0)->GetSize()` gives the input width.
+
+Initializers return stored bytes. For signed cells, `initializeWeights()` uses
+`initializer\SignedInitializer::initializeSigned()` when available, otherwise
+`initialize()`. He and Xavier center the distribution and still dispatch to
+subclass overrides of `initialize()`. The signed factory copies coefficients
+even when the input list contains PHP references.
 
 ## Activation functions
 
@@ -97,6 +107,11 @@ uses signed integer gradients and fixed-point residuals. Clipping applies per ce
 bias together, first by value and then by norm. Mini-batches average signed
 gradients before a second clipping pass. Learning rates and optimizer moments
 retain floating-point precision. L1 and L2 apply only to weights.
+
+If a trainer update fails, NiNa restores the weights and biases of the current
+step. SGD, Adam and RMSprop also restore moments, counters and fractional
+remainders. Earlier successful updates remain in effect. Custom optimizers
+can implement `optimizer\CheckpointableOptimizer` to restore their own state.
 
 With built-in Softmax across the output and `loss\CrossEntropy`, the fused
 step uses cached byte probabilities and targets scaled by their total mass.
@@ -191,17 +206,28 @@ See [genetic training](genetic_algorithm.md).
 
 `(new mc\nina\Predictor($network))->Predict($string)` converts a nonempty
 string to raw bytes, calls `Calculate()` and returns a binary string.
-`mc\string2array()` and `mc\array2string()` use byte codes. The separate
-`mc\char2float()` and `mc\float2char()` helpers use the old normalized scale.
+`mc\string2array()` and `mc\array2string()` use byte codes.
+
+### Migration from earlier experimental builds
+
+Six standalone `mc` helpers were removed. For single bytes, replace
+`char2float()` and `float2char()` with `ord()` and `chr()` when working on
+the byte scale. To retain the old normalized scale, use `ord($c) / 255` and
+`chr((int) (max(0, min(1, $x)) * 255))`. Replace `limit()` with
+`max($min, min($max, $x))` for ordered bounds and `array_random($size)`
+with `(new mc\nina\initializer\RandomUniformInitializer())->initialize($size)`
+for positive sizes. Move `print_array()` and `manhattan_distance()` into
+application code if you need console formatting or L1 distance.
 
 ## Model serialization
 
 `Cell`, `Layer` and `Network` expose `Json()`, `Load()`, `toArray()` and
-`fromArray()`. Each JSON cell requires `format: "nina-wide-2.1"`, `name`, `dna`,
+`fromArray()`. Each JSON cell requires `format` (`nina-wide-2.1` for unsigned
+or `nina-signed-2.2` for signed weights), `name`, `dna`,
 `activation`, `bias` and `shift`. Unversioned models are rejected.
-Call `save()` on a `serialization\BinaryModelSerializer` instance to write NINA 2.1, one byte per
+Call `save()` on a `serialization\BinaryModelSerializer` instance to write NINA 2.1 or 2.2, one byte per
 weight and bias. It requires a local destination directory and defaults
-to no overwrite. `load()` accepts only NINA 2.1. JSON weights and biases
+to no overwrite. `load()` accepts only NINA 2.1 and 2.2. JSON weights and biases
 must be integers from 0 to 255. Retrain floating-point models from scratch.
 `loadWithDigest()` returns `[network, raw SHA-256, byte count]`. CRC32B checks
 accidental corruption. The writer requires standard classes and built-in activations.
@@ -212,6 +238,10 @@ Default reader/writer limits: 16777216 bytes, 65536 bytes per name or DNA key,
 `php tests/test_byte_arithmetic.php`.
 
 ### NINA 2.1 layout
+
+NINA 2.2 uses the same layout with minor version `02` and bit 7 of each
+cell's flags indicating signed weights. Bits 2–6 encode `shift` in 0…30.
+Version 2.2 requires at least one signed cell. Version 2.1 forbids bit 7.
 
 Counts and byte lengths are unsigned 32-bit little-endian integers. A string
 is a length followed by that many bytes. Fields occur in this order:
