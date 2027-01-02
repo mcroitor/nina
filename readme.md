@@ -1,6 +1,6 @@
 # NiNa - Neural Network Library for PHP
 
-> **`experiment/char`**: `Cell::fromSignedWeights()` supports weights
+> **NiNa 2.0.0**: `Cell::fromSignedWeights()` supports weights
 > from −128 to 127 stored as bytes. Bias and activations are bytes. MSE ranges from 0 to 65025.
 > Inputs are bytes. Dot products and signed gradients use 64-bit PHP integers.
 > See the [API](docs/api.md) and [правила арифметики](docs/byte-arithmetic.md).
@@ -185,9 +185,10 @@ nina/
 
 ## Last Changes
 
-### 2.0.0-dev
+### 2.0.0
 
-Byte parameters, signed weights, NINA 2.1/2.2 and strict input widths.
+Byte parameters, signed weights and strict input widths.
+The [NINA 2.1 and 2.2 model formats](docs/api.md#model-serialization) are frozen until further notice.
 See the [migration notes](CHANGELOG.md) before upgrading from 1.x.
 
 ### 1.5.0

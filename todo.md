@@ -1,6 +1,11 @@
 # TODO - NiNa Neural Network Library
 
-Текущая ветка `experiment/char` — [2.0.0-dev](CHANGELOG.md). Ниже сохранён архив задач 1.x.
+Выпущена [NiNa 2.0.0](CHANGELOG.md). Ниже сохранён архив задач 1.x.
+
+## Совместимость моделей
+
+До отдельного решения форматы [NINA 2.1 и 2.2](docs/api.md#model-serialization) заморожены.
+При изменении сериализатора проверять чтение и побайтовую запись эталонов: `php tests/test_serialization.php`.
 
 ## Архив на 27 декабря 2026 года
 

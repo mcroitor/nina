@@ -5,7 +5,7 @@ if (PHP_VERSION_ID < 80300) {
 }
 
 define('NINA_BASE_DIR', __DIR__);
-define('NINA_VERSION', '2.0.0-dev');
+define('NINA_VERSION', '2.0.0');
 define('NINA_AUTHOR', 'Mihail Croitor');
 
 spl_autoload_register(static function (string $className): void {

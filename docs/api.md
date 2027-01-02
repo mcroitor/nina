@@ -1,4 +1,4 @@
-# NiNa API — `experiment/char`
+# NiNa 2.0.0 API
 
 PHP 8.3+. Run each example separately from the repository root.
 The public classes below are in `mc\nina` unless a subnamespace is shown.
@@ -231,6 +231,11 @@ application code if you need console formatting or L1 distance.
 
 ## Model serialization
 
+As of NiNa 2.0.0, NINA 2.1 and 2.2 are frozen until further notice.
+Keep the binary layout, field meanings, version selection and JSON format markers
+unchanged. `php tests/test_serialization.php` checks that both reference models
+can be read and written byte for byte.
+
 `Cell`, `Layer` and `Network` expose `Json()`, `Load()`, `toArray()` and
 `fromArray()`. Each JSON cell requires `format` (`nina-wide-2.1` for unsigned
 or `nina-signed-2.2` for signed weights), `name`, `dna`,
@@ -242,7 +247,7 @@ must be integers from 0 to 255. Retrain floating-point models from scratch.
 `loadWithDigest()` returns `[network, raw SHA-256, byte count]`. CRC32B checks
 accidental corruption. The writer requires standard classes and built-in activations.
 
-Default reader/writer limits: 16777216 bytes, 65536 bytes per name or DNA key,
+Default reader/writer limits: 16777216 bytes, 65536 bytes per name,
 4096 layers, 32768 cells and 500000 weights. Invalid binary data can raise
 `exception\SerializationException`. For the binary checks run
 `php tests/test_byte_arithmetic.php`.

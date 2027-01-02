@@ -84,6 +84,7 @@ $dir = sys_get_temp_dir() . '/nina serialization ' . bin2hex(random_bytes(10));
 verify(mkdir($dir, 0700) && chdir($dir), 'Temporary directory');
 try {
     $serializer = new BinaryModelSerializer();
+    // Frozen NINA 2.1 and 2.2 fixtures: keep the bytes independent of the writer.
     $fixture = 'mixed.nina';
     $body = "NINA\2\1\0\0" . pack('VV', 1, 1) . 'M' . pack('V', 1) . 'L' . pack('V', 2)
         . pack('V', 1) . 'A' . pack('CCVCCC', 1, 2, 2, 1, 0, 0)
@@ -91,14 +92,32 @@ try {
     $raw = withCrc($body);
     file_put_contents($fixture, $raw);
     $mixed = $serializer->load($fixture);
+    $expected21 = new Network('M', [new Layer('L', [
+        new Cell('A', [1, 0], new ReLU()),
+        new Cell('B', [0, 1], new Tanh()),
+    ])]);
+    verify($mixed->toArray() === $expected21->toArray(), 'NINA 2.1 decoding');
     verify($mixed->Calculate([2, 0]) === [2, 0], 'Fixture prediction');
-    roundTrip($mixed, [2, 0]);
-    verify(file_get_contents('round.nina') === $raw, 'Fixture round trip');
+    roundTrip($expected21, [2, 0]);
+    verify(file_get_contents('round.nina') === $raw, 'NINA 2.1 encoding');
     reject(fn() => $serializer->save($mixed, 'round.nina'), 'overwrite');
     reject(fn() => (new BinaryModelSerializer(maxWeights: 3))->save($mixed, 'round.nina', true), 'weight limit');
     verify(file_get_contents('round.nina') === $raw && !glob('.nina-*'), 'Rollback');
     reject(fn() => (new BinaryModelSerializer(maxBytes: strlen($raw) - 1))->load($fixture), 'file limit');
     reject(fn() => (new BinaryModelSerializer(maxCells: 1))->load($fixture), 'cell limit');
+
+    // 2.2: unsigned Sigmoid (shift 30), signed Softmax (shift 1, zero point 128).
+    $raw22 = withCrc("NINA\2\2\0\0" . pack('VV', 1, 1) . 'N' . pack('V', 1) . 'L' . pack('V', 2)
+        . pack('V', 1) . 'U' . pack('CCVCCCC', 2, 0x7a, 3, 255, 128, 0, 255)
+        . pack('V', 1) . 'S' . pack('CCVCCCC', 4, 0x86, 3, 0, 128, 255, 7));
+    file_put_contents('mixed22.nina', $raw22);
+    $expected22 = new Network('N', [new Layer('L', [
+        new Cell('U', [255, 128, 0], new Sigmoid(), bias: 255, shift: 30),
+        Cell::fromSignedWeights('S', [-128, 0, 127], new Softmax(), bias: 7, shift: 1),
+    ])]);
+    verify($serializer->load('mixed22.nina')->toArray() === $expected22->toArray(), 'NINA 2.2 decoding');
+    $serializer->save($expected22, 'written22.nina');
+    verify(file_get_contents('written22.nina') === $raw22, 'NINA 2.2 encoding');
 
     $a = new Cell('Я', [1], new Sigmoid());
     $b = new Cell('Я', [2], new Softmax());
@@ -108,6 +127,8 @@ try {
     $encodes = $decodes = 0;
     $jsonCopy = Network::Load($ordered->Json());
     verify($encodes === 1 && $decodes === 1, 'JSON call count');
+    $cells = \json_decode($expected22->Json(), true, flags: JSON_THROW_ON_ERROR)['layers'][0]['cells'];
+    verify(array_column($cells, 'format') === ['nina-wide-2.1', 'nina-signed-2.2'], 'JSON format markers');
     $legacy = new class('L', [$a]) extends Layer {
         public function Json(): string
         {

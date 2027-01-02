@@ -1,7 +1,7 @@
 # Архив: резюме работы с NiNa 1.x
 
 Метрики и результаты ниже относятся к старой версии. Текущие контракты и команды
-проверки ветки `experiment/char` приведены в [README](readme.md) и [CHANGELOG](CHANGELOG.md).
+проверки NiNa 2.0.0 приведены в [README](readme.md) и [CHANGELOG](CHANGELOG.md).
 
 ## Что было выполнено
 
