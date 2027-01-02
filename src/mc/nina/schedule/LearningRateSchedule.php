@@ -10,7 +10,6 @@ namespace mc\nina\schedule;
  * 
  * @package mc\nina\schedule
  * @author Mihail Croitor
- * @version 1.0.0
  */
 interface LearningRateSchedule
 {

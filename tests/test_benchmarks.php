@@ -57,13 +57,13 @@ foreach (['layer', 'predict', 'forward', 'backward', 'update', 'train', 'average
     } elseif ($mode === 'average') {
         checkBench($r['averaging_kernel'] === 'trainer', 'Missing trainer averaging kernel');
         checkBench($r['metrics']['ns_per_weight_averaged'] == $r['metrics']['ns'] / 15, 'Averaging units');
-        $rows = array_map(static fn($v) => array_fill(0, 3, $v / 3), [0.5, -0.5, 0.5, -0.5, 0.5]);
+        $rows = array_map(static fn($v) => array_fill(0, 3, $v), [2, -2, 2, -2, 2]);
         checkBench($r['work']['output_digest'] === hash('sha256', serialize($rows)), 'Averaged rows');
     }
 }
 $r = bench('train', '--epochs=2', '--target=0', '--whole', '--optimizer=sgd')['sample'];
 checkBench($r['work']['target_reached'] === false && $r['peak_scope'] === 'process', 'epoch limit');
-$r = bench('train', '--target=1', '--epochs=2', '--optimizer=rmsprop')['sample'];
+$r = bench('train', '--target=65025', '--epochs=2', '--optimizer=rmsprop')['sample'];
 checkBench($r['work']['target_reached'] && $r['work']['epochs'] === 1, 'early stopping');
 $r = bench('train', '--width=2', '--samples=3', '--pairs=5');
 checkBench(count($r['raw']['AA']) === 5 && count($r['raw']['AB']) === 5, 'pair count');

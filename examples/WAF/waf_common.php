@@ -267,6 +267,17 @@ function extractWafFeatures(string $payload): array
     ];
 }
 
+function wafBits(array $features): array
+{
+    $bits = [];
+    foreach ($features as $value) {
+        foreach ([0.01, 0.25, 0.5, 0.75] as $threshold) {
+            $bits[] = (int) ($value >= $threshold);
+        }
+    }
+    return $bits;
+}
+
 /**
  * Builds the WAF neural network with the 23 -> 32 -> 16 -> 5 baseline architecture.
  *
@@ -286,7 +297,7 @@ function createWafNetwork(array $hiddenSizes = [32, 16]): Network
     foreach ($hiddenSizes as $layerIdx => $numNeurons) {
         $cells = [];
         for ($i = 0; $i < $numNeurons; $i++) {
-            $cells[] = Cell::Create("h{$layerIdx}_{$i}", $prevSize, 0.0, new Tanh(), true);
+            $cells[] = Cell::Create("h{$layerIdx}_{$i}", $prevSize, 0, new Tanh());
         }
         $layers[] = new Layer("hidden_layer_" . ($layerIdx + 1), $cells);
         $prevSize = $numNeurons;
@@ -296,7 +307,7 @@ function createWafNetwork(array $hiddenSizes = [32, 16]): Network
     $classInfo = getWafClassInfo();
     for ($c = 0; $c < WAF_NUM_CLASSES; $c++) {
         $code = strtolower($classInfo[$c]['code']);
-        $outputCells[] = Cell::Create("out_{$code}", $prevSize, 0.0, new Softmax(), true);
+        $outputCells[] = Cell::Create("out_{$code}", $prevSize, 0, new Softmax());
     }
     $layers[] = new Layer("output_layer", $outputCells);
 
@@ -587,10 +598,7 @@ function getWafCorpus(): array
 function classifyWafPayload(Network $network, string $payload): array
 {
     $features = extractWafFeatures($payload);
-    if ($network->GetLayer(0)->GetCell(0)->GetSize() === WAF_INPUT_SIZE + 1) {
-        $features[] = 1.0; // Legacy models used a constant final input.
-    }
-    $rawOutputs = $network->Calculate($features);
+    $rawOutputs = $network->Calculate(wafBits($features));
 
     // Normalize scores into a probability distribution for clean reporting
     $sum = array_sum($rawOutputs);

@@ -10,7 +10,6 @@ namespace mc\nina\initializer;
  * 
  * @package mc\nina\initializer
  * @author Mihail Croitor
- * @version 1.0.0
  */
 interface Initializer
 {
@@ -21,7 +20,7 @@ interface Initializer
      * @param int $fanIn Number of inputs to the layer (default = size)
      * @param int $fanOut Number of neurons in the layer (default = size)
      * 
-     * @return array<float> Array of initialized weight values
+     * @return array<int> Initialized weight bytes
      */
     public function initialize(int $size, int $fanIn = 0, int $fanOut = 0): array;
 

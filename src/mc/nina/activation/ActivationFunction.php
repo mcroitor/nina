@@ -2,6 +2,9 @@
 
 namespace mc\nina\activation;
 
+require_once __DIR__ . '/../../lib.php';
+require_once __DIR__ . '/ByteActivation.php';
+
 /**
  * Interface for activation functions used in neural networks
  * 
@@ -14,10 +17,10 @@ interface ActivationFunction
     /**
      * Apply the activation function to a given input value
      * 
-     * @param float $x The input value to the activation function
-     * @return float The output value after applying the activation function
+     * @param int $x The input value to the activation function
+     * @return int The output value after applying the activation function
      */
-    public function activate(float $x): float;
+    public function activate(int $x): int;
 
     /**
      * Calculate the derivative of the activation function
@@ -25,10 +28,10 @@ interface ActivationFunction
      * This is used during backpropagation to calculate gradients.
      * The derivative is calculated with respect to the input value.
      * 
-     * @param float $x The input value (same as used in activate())
-     * @return float The derivative value at the given input
+     * @param int $x The input value (same as used in activate())
+     * @return int The derivative value at the given input
      */
-    public function derivative(float $x): float;
+    public function derivative(int $x): int;
 
     /**
      * Get the name of the activation function
@@ -41,7 +44,6 @@ interface ActivationFunction
      * Get the output range of the activation function
      * 
      * Returns an array with two elements: [min_value, max_value]
-     * Use PHP_FLOAT_MIN and PHP_FLOAT_MAX for unbounded ranges.
      * 
      * @return array An array containing [min_output, max_output]
      */

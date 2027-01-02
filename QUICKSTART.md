@@ -1,186 +1,53 @@
-# 🚀 Quick Start Guide - NiNa Neural Network Library
+# NiNa: byte model quick start
 
-Welcome to NiNa! This guide will help you get started with the library in just a few minutes.
-
-## 📋 Prerequisites
-
-- PHP 8.3 or higher
-- Basic understanding of neural networks
-- Text editor or IDE
-
-## Model files
-
-From the repository root, export the bundled model to a new file and convert it back:
-
-```sh
-php tools/convert_model.php --input=tests/fixtures/serialization/mixed.nina --output=mixed-export.json --to=json
-php tools/convert_model.php --input=mixed-export.json --output=mixed-copy.nina --to=nina
-```
-
-The warning about negative zero is expected. JSON decoding can lose its sign. For bitwise fidelity use the original NINA model. Remove only the two newly created files after this exercise. Use `--help` for options. An existing destination requires `--force`. Model files do not include optimizer state.
-
-## 🔧 Installation
-
-1. **Clone or download the library:**
-
-   ```bash
-   git clone https://github.com/mcroitor/nina.git nina
-   cd nina
-   ```
-
-2. **Run the [XOR example](examples/quickstart_example.php)** from the repository root:
-
-   ```sh
-   php examples/quickstart_example.php
-   ```
-
-   This trains a 2 → 4 → 1 network with Tanh, Sigmoid and trainable biases. The example uses seed 97, Adam and mean squared error. It checks the predictions after JSON serialization and writes `examples/demo_model.json`, replacing the bundled copy.
-
-## 🎯 Your First Neural Network
-
-Save this script at the repository root after running the example:
+Use PHP CLI 8.3 or later. Run from the repository root. The built-in autoloader
+loads the library without Composer. Save the following example as a PHP file
+in that directory, or run `php tests/test_documentation.php` to check it.
 
 ```php
 <?php
-require_once __DIR__ . '/src/autoload.php';
+require 'src/autoload.php';
 
-$network = Network::Load(file_get_contents(__DIR__ . '/examples/demo_model.json'));
-foreach ([[0, 0], [0, 1], [1, 0], [1, 1]] as $input) {
-    $score = $network->Calculate($input)[0];
-    printf("%d XOR %d = %d\\n", $input[0], $input[1], (int)($score >= 0.5));
-}
+$cell = new Cell('x', [2, 3], new ReLU(), 1);
+$net = new Network('demo', [new Layer('output', [$cell])]);
+$trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.25);
+echo $net->Calculate([1, 0])[0], PHP_EOL;
+echo $trainer->trainSingle([1, 0], [5]), PHP_EOL;
+echo $net->Calculate([1, 0])[0], PHP_EOL;
+$cell->setDna([255, 0]);
+$cell->applyDeltas([1, -1]);
+echo json_encode($cell->GetDna()), PHP_EOL;
 ```
 
-The four results should be `0, 1, 1, 0`. The first layer contains four cells with two input weights each. The second layer contains a single cell with four weights. Each bias is a separate parameter.
-
-## 🎓 Train Your Network
-
-For a minimal training step using that network:
-
-```php
-$trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.01, new Adam());
-$loss = $trainer->trainSingle([0, 1], [1]);
-$score = $network->Calculate([0, 1])[0];
+```text
+3
+4
+5
+[255,0]
 ```
 
-For a multiclass example see [Softmax with CrossEntropy](docs/api.md#multiclass-training-and-bias). For genetic training see [Tic-Tac-Toe](examples/simple/README.md).
+The first prediction is `2 × 1 + 3 × 0 + 1 = 3`. The squared error is 4.
+The first weight and bias both increase by 1, so the next prediction is 5.
+The final two steps demonstrate saturation at both boundaries.
 
-## 🎛️ Activation Functions
+## Model files
 
-NiNa supports multiple activation functions:
+`php examples/quickstart_example.php` trains XOR and writes
+`examples/models/demo_model.nina`. The bundled `examples/demo_model.nina`
+remains unchanged.
 
-```php
-use mc\nina\activation\Sigmoid;
-use mc\nina\activation\ReLU;
-use mc\nina\activation\Tanh;
-use mc\nina\activation\Softmax;
+`Network::Load($net->Json())` copies the parameters through JSON.
+`mc\nina\serialization\BinaryModelSerializer` writes NINA 2.1 for unsigned
+networks and 2.2 if any cell uses `signed: true`. Retrain
+older models; the loader rejects NINA 1.x, 2.0 and unversioned JSON.
+See [model serialization](docs/api.md#model-serialization).
 
-// Create cells with different activation functions
-$sigmoid_cell = new Cell("sigmoid", [0.5, 0.3], new Sigmoid());
-$relu_cell = new Cell("relu", [0.4, 0.6], new ReLU());
-$tanh_cell = new Cell("tanh", [0.2, 0.8], new Tanh());
+## Troubleshooting
 
-// Change activation function on existing cell
-$cell = Cell::Create("test", 3);
-$cell->SetActivationFunction(new Sigmoid());
-```
+- If weights stay unchanged, inspect `computeParameterGradients()` and the
+  learning rate. Optimizers accumulate corrections in units of 1/65536.
+  ReLU has slope 1 at zero and 255, and slope 0 outside the byte range.
+- Match the target width to the last layer. Use whole numbers from 0 to 255.
+- Check `php -v` and the current working directory if the autoloader fails.
 
-## 💾 Save and Load Models
-
-```php
-// Save your trained network
-$json = $network->Json();
-file_put_contents("my_model.json", $json);
-
-// Load the network later
-$loaded_json = file_get_contents("my_model.json");
-$loaded_network = Network::Load($loaded_json);
-
-// Use the loaded network
-$result = $loaded_network->Calculate([1, 0]);
-```
-
-## 🛡️ Error Handling
-
-NiNa has a robust exception system:
-
-```php
-use mc\nina\exception\ValidationException;
-use mc\nina\exception\TrainingException;
-use mc\nina\exception\ComputationException;
-
-try {
-    // Your neural network code
-    $result = $network->Calculate([0, 1]);
-    
-} catch (ValidationException $e) {
-    echo "Validation Error: " . $e->getMessage() . "\n";
-    echo "Context: " . json_encode($e->getContext()) . "\n";
-    
-} catch (TrainingException $e) {
-    echo "Training Error: " . $e->getMessage() . "\n";
-    
-} catch (ComputationException $e) {
-    echo "Computation Error: " . $e->getMessage() . "\n";
-    
-} catch (Exception $e) {
-    echo "General Error: " . $e->getMessage() . "\n";
-}
-```
-
-## 📁 Project Structure
-
-```
-your_project/
-├── nina/                    # NiNa library
-│   ├── src/
-│   │   └── mc/
-│   │       ├── lib.php
-│   │       └── nina/
-│   │           ├── activation/
-│   │           ├── exception/
-│   │           ├── cell.php
-│   │           ├── layer.php
-│   │           ├── network.php
-│   │           ├── trainer.php
-│   │           └── predictor.php
-│   └── examples/
-├── my_neural_network.php    # Your main script
-└── models/                  # Saved models
-    └── my_model.json
-```
-
-## 🎯 Next Steps
-
-1. **Explore Examples**: Check the `examples/` directory for more complex scenarios
-2. **Read the Documentation**: See `README.md` and `API.md` for detailed information  
-3. **Experiment**: Try different activation functions and network architectures
-4. **Join the Community**: Contribute to the project or report issues
-
-## 🔗 Useful Links
-
-- [Full API Documentation](API.md)
-- [Architecture Guide](ARCHITECTURE.md)
-- [Exception Handling Guide](EXCEPTIONS.md)
-- [Examples Directory](examples/)
-- [Russian Documentation](README_RU.md)
-
-## 🆘 Common Issues
-
-**Problem**: "Class not found" errors  
-**Solution**: Make sure all required files are included in the correct order
-
-**Problem**: Training doesn't improve  
-**Solution**: Try larger population size, more training epochs, or different network architecture
-
-**Problem**: Memory issues with large networks  
-**Solution**: Reduce population size or network complexity
-
-**Problem**: Validation errors  
-**Solution**: Check input data types and ranges - all inputs should be numeric
-
----
-
-**Happy Neural Networking! 🧠✨**
-
-For more help, check the full documentation or create an issue on GitHub.
+[API](docs/api.md) · [Русский справочник](docs/ru/api.md)

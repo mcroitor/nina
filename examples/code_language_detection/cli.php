@@ -17,7 +17,7 @@ function cli(string $usage, array $required, array $defaults, callable $run): vo
     try {
         $options = [];
         foreach ($args as $arg) {
-            if (!preg_match('/^--([a-z]+)=(.+)$/D', $arg, $m)
+            if (!preg_match('/^--([a-z]+(?:-[a-z]+)*)=(.+)$/D', $arg, $m)
                 || (!in_array($m[1], $required, true) && !isset($defaults[$m[1]]))
                 || isset($options[$m[1]])) {
                 throw new \InvalidArgumentException('Invalid or repeated option');

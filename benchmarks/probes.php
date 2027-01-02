@@ -2,6 +2,15 @@
 declare(strict_types=1);
 
 // Loaded only in a dedicated diagnostic process, before the library is compiled.
+namespace mc;
+
+// is_byte() starts here for every input coordinate.
+function is_int(mixed $value): bool
+{
+    ++nina\Counters::$calls['numeric'];
+    return \is_int($value);
+}
+
 namespace mc\nina;
 
 function is_numeric(mixed $value): bool
@@ -24,7 +33,7 @@ function array_chunk(array $array, int $length, bool $preserve_keys = false): ar
 
 function array_fill(int $start_index, int $count, mixed $value): array
 {
-    if ($start_index === 0 && $value === 0.0) {
+    if ($start_index === 0 && $value === 0) {
         ++Counters::$calls['zero_vectors'];
     }
     return \array_fill($start_index, $count, $value);

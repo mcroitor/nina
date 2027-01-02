@@ -3,8 +3,7 @@
 /**
  * Multi-Class Digit Recognition (0-9) - Common Functions & Dataset
  *
- * Provides 5x7 bitmap representations for digits 0-9, network construction
- * with heterogeneous layers (35 inputs -> 24 hidden Tanh -> 10 Softmax outputs),
+ * Provides 5x7 bitmap representations for digits 0-9,
  * noise generation, ASCII rendering, and evaluation utilities.
  *
  * @package NiNa\Examples\DigitRecognition
@@ -23,11 +22,12 @@ const DIGIT_WIDTH = 5;
 const DIGIT_HEIGHT = 7;
 const DIGIT_INPUT_SIZE = DIGIT_WIDTH * DIGIT_HEIGHT; // 35 pixels
 const DIGIT_CLASSES = 10;
+const DIGIT_TRAINED_MODEL = __DIR__ . '/models/digit_model.nina';
 
 /**
  * Returns canonical 5x7 pixel bitmaps (35 elements each) for digits 0-9.
  *
- * @return array<int, array<float>>
+ * @return array<int, list<int>>
  */
 function getBaseDigitPatterns(): array
 {
@@ -128,7 +128,7 @@ function getBaseDigitPatterns(): array
 /**
  * Returns secondary style variations (5x7) for digits 0-9 (e.g. LCD/7-segment style).
  *
- * @return array<int, array<float>>
+ * @return array<int, list<int>>
  */
 function getVariantDigitPatterns(): array
 {
@@ -230,32 +230,34 @@ function getVariantDigitPatterns(): array
  * Creates a one-hot target vector of length 10 for the given digit (0-9).
  *
  * @param int $digit Target digit (0-9)
- * @return array<float>
+ * @return list<int>
  */
 function createOneHotTarget(int $digit): array
 {
-    $target = array_fill(0, DIGIT_CLASSES, 0.0);
-    $target[$digit] = 1.0;
+    $target = array_fill(0, DIGIT_CLASSES, 0);
+    $target[$digit] = \mc\MAX_WEIGHT;
     return $target;
 }
 
 /**
- * Adds bounded uniform noise to a pixel pattern.
+ * Independently flip each binary pixel with probability $noiseLevel.
  *
- * @param array<float> $pattern Input pattern with values in [0, 1]
- * @param float $noiseLevel Maximum noise amplitude (0.0 to 1.0)
- * @return array<float>
+ * @param list<int> $pattern
+ * @return list<int>
  */
 function addDigitNoise(array $pattern, float $noiseLevel = 0.1): array
 {
-    if ($noiseLevel <= 0.0) {
-        return array_map('floatval', $pattern);
+    if (!is_finite($noiseLevel) || $noiseLevel < 0 || $noiseLevel > 1) {
+        throw new InvalidArgumentException('Pixel flip probability must be in [0, 1]');
     }
 
     $noisy = [];
     foreach ($pattern as $pixel) {
-        $delta = (mt_rand() / mt_getrandmax() - 0.5) * 2.0 * $noiseLevel;
-        $noisy[] = max(0.0, min(1.0, (float)$pixel + $delta));
+        if (!\mc\is_byte($pixel) || $pixel > 1) {
+            throw new InvalidArgumentException('Expected a binary pixel');
+        }
+        $flip = $noiseLevel > 0 && mt_rand() / (mt_getrandmax() + 1) < $noiseLevel;
+        $noisy[] = (int) $pixel ^ (int) $flip;
     }
     return $noisy;
 }
@@ -273,13 +275,13 @@ function createDigitNetwork(int $hiddenSize = 24): Network
 {
     $hiddenCells = [];
     for ($i = 0; $i < $hiddenSize; $i++) {
-        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0.0, new Tanh(), true);
+        $hiddenCells[] = Cell::Create("hidden_{$i}", DIGIT_INPUT_SIZE, 0, new Tanh());
     }
     $hiddenLayer = new Layer("hidden_layer", $hiddenCells);
 
     $outputCells = [];
     for ($d = 0; $d < DIGIT_CLASSES; $d++) {
-        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0.0, new Softmax(), true);
+        $outputCells[] = Cell::Create("digit_{$d}", $hiddenSize, 0, new Softmax());
     }
     $outputLayer = new Layer("output_layer", $outputCells);
 
@@ -294,7 +296,7 @@ function createDigitNetwork(int $hiddenSize = 24): Network
  *
  * @param int $samplesPerDigit Number of training samples per digit (minimum 2)
  * @param float $noiseLevel Noise level applied to augmented samples
- * @return array<int, array{input: array<float>, target: array<float>, digit: int}>
+ * @return array<int, array{input: list<int>, target: list<int>, digit: int}>
  */
 function generateDigitDataset(int $samplesPerDigit = 8, float $noiseLevel = 0.08): array
 {
@@ -306,7 +308,7 @@ function generateDigitDataset(int $samplesPerDigit = 8, float $noiseLevel = 0.08
         for ($digit = 0; $digit < DIGIT_CLASSES; $digit++) {
             $source = ($s % 2 === 0) ? $basePatterns[$digit] : $variantPatterns[$digit];
             // Keep first 2 passes clean (canonical + variant), add noise to remaining passes
-            $input = ($s < 2) ? array_map('floatval', $source) : addDigitNoise($source, $noiseLevel);
+            $input = ($s < 2) ? $source : addDigitNoise($source, $noiseLevel);
 
             $dataset[] = [
                 'input' => $input,
@@ -323,7 +325,7 @@ function generateDigitDataset(int $samplesPerDigit = 8, float $noiseLevel = 0.08
  * Formats dataset records into [input, target] tuples for BackpropagationTrainer::trainBatch().
  *
  * @param array $dataset Dataset from generateDigitDataset()
- * @return array<int, array{0: array<float>, 1: array<float>}>
+ * @return array<int, array{0: list<int>, 1: list<int>}>
  */
 function toBackpropPairs(array $dataset): array
 {
@@ -338,8 +340,8 @@ function toBackpropPairs(array $dataset): array
  * Predicts digit class (0-9) and returns sorted rankings and normalized probabilities.
  *
  * @param Network $network Trained digit network
- * @param array<float> $input 35-element pixel array
- * @return array{predicted_digit: int, confidence: float, raw_scores: array<float>, rankings: array<int, float>}
+ * @param list<int> $input 35-element pixel array
+ * @return array{predicted_digit: int, confidence: float, raw_scores: list<int>, rankings: array<int, float>}
  */
 function predictDigit(Network $network, array $input): array
 {
@@ -347,7 +349,7 @@ function predictDigit(Network $network, array $input): array
 
     $rankings = [];
     foreach ($scores as $digit => $score) {
-        $rankings[$digit] = (float)$score;
+        $rankings[$digit] = $score / \mc\MAX_WEIGHT;
     }
     arsort($rankings);
 
@@ -396,7 +398,7 @@ function evaluateDigitDataset(Network $network, array $dataset): array
 /**
  * Renders a 5x7 digit pattern as ASCII art.
  *
- * @param array<float> $pattern 35-element array
+ * @param list<int> $pattern 35-element array
  * @param string $indent Optional line prefix
  * @return string
  */
@@ -424,7 +426,7 @@ function renderDigitAscii(array $pattern, string $indent = '  '): string
  * Loads a 5x7 digit pattern from a text file (0/1 or ./#) or JSON array.
  *
  * @param string $filePath
- * @return array<float>
+ * @return list<int>
  */
 function loadDigitPatternFile(string $filePath): array
 {
@@ -433,10 +435,12 @@ function loadDigitPatternFile(string $filePath): array
     }
 
     $content = trim((string)file_get_contents($filePath));
-    $decoded = json_decode($content, true);
+    $decoded = json_decode($content);
     if (is_array($decoded)) {
-        $values = array_map('floatval', $decoded);
-        return array_slice(array_pad($values, DIGIT_INPUT_SIZE, 0.0), 0, DIGIT_INPUT_SIZE);
+        if (count($decoded) !== DIGIT_INPUT_SIZE) {
+            throw new RuntimeException('Expected 35 binary pixels in JSON');
+        }
+        return addDigitNoise($decoded, 0);
     }
 
     $pixels = [];
@@ -444,9 +448,11 @@ function loadDigitPatternFile(string $filePath): array
     for ($i = 0; $i < $len; $i++) {
         $ch = $content[$i];
         if ($ch === '1' || $ch === '#' || $ch === '@') {
-            $pixels[] = 1.0;
+            $pixels[] = 1;
         } elseif ($ch === '0' || $ch === '.') {
-            $pixels[] = 0.0;
+            $pixels[] = 0;
+        } elseif (!str_contains(" \t\r\n", $ch)) {
+            throw new RuntimeException("Unexpected pixel in {$filePath}");
         }
     }
 

@@ -24,6 +24,9 @@ $energy = [];
 foreach (['predict', 'train-1', 'train-2', 'train-32', 'train-whole'] as $name) {
     $report = json_decode(file_get_contents("$argv[1]/$name.json"), true, 512, JSON_THROW_ON_ERROR);
     $metrics = $report['comparison'];
+    if (count($report['arithmetic'] ?? []) > 1) {
+        $mixed = true;
+    }
     $time = $metrics['ns'];
     $peak = $metrics['peak_mib'];
     $joules = isset($metrics['joules']) ? medians($metrics['joules']) : '—';
@@ -36,6 +39,9 @@ foreach (['predict', 'train-1', 'train-2', 'train-32', 'train-whole'] as $name) 
     }
     printf("| %s | %s | %s | %s | %s | %s |\n", $name, medians($time, 1e6),
         delta("$name, время", $time), medians($peak), delta("$name, память", $peak), $joules);
+}
+if (isset($mixed)) {
+    echo "\nРазная арифметика: сопоставлены объёмы работы. Точность и сходимость — в arithmetic.json.\n";
 }
 echo "\nA: `{$report['revisions']['A']['commit']}`, B: `{$report['revisions']['B']['commit']}`.\n\n";
 echo "Δ — медиана парных разностей относительно медианы A. `inconclusive` — в пределах разброса A/A.\n\n";

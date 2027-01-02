@@ -38,12 +38,21 @@ function fingerprint(Network $net, int $width, int &$size): string
         hash_update($hash, serialize([$layer->GetName(), $layer->GetSize()]));
         for ($j = 0; $j < $layer->GetSize(); ++$j) {
             $cell = $layer->GetCell($j);
-            $size += 10 + strlen($cell->GetName()) + 8 * $cell->GetSize();
+            $size += 10 + strlen($cell->GetName()) + (defined('mc\MAX_WEIGHT') ? 1 : 8) * ($cell->GetSize() + (int) ($cell->getBias() !== null));
+            hash_update($hash, serialize([$cell->getBias(), $cell->shift ?? 0, $cell->signed ?? false]));
             hash_update($hash, serialize([$cell->GetName(), $cell->GetActivationFunction()::class, $cell->GetSize()]));
             hash_update($hash, pack('e*', ...$cell->GetDna()));
         }
     }
-    hash_update($hash, pack('e*', ...$net->Calculate(array_fill(0, $width, 0.25))));
+    // Exercise bias, nonzero inputs and individual coordinates even with byte quantization.
+    $probe = array_fill(0, $width, 0);
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
+    $probe[0] = 3;
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
+    for ($i = 0; $i < $width; ++$i) {
+        $probe[$i] = ($i * 37 + 1) % 256;
+    }
+    hash_update($hash, pack('e*', ...$net->Calculate($probe)));
     return hash_final($hash);
 }
 
@@ -58,7 +67,7 @@ function worker(string $root, string $variant, string $profile, string $seed = '
             for ($j = 0; $j < 256; ++$j) {
                 $dna = [];
                 for ($k = 0; $k < 256; ++$k) {
-                    $dna[] = mt_rand() / mt_getrandmax() - 0.5;
+                    $dna[] = mt_rand(0, 255);
                 }
                 $cells[] = new Cell("C$j", $dna);
             }
@@ -117,6 +126,9 @@ function process(array $args): string
     return $out;
 }
 
+if (realpath($_SERVER['SCRIPT_FILENAME']) !== __FILE__) {
+    return;
+}
 if (($argv[1] ?? '') === 'worker') {
     echo json_encode(worker(...array_slice($argv, 2)), JSON_THROW_ON_ERROR);
     exit;
@@ -143,7 +155,7 @@ register_shutdown_function(static function () use ($initial) {
 PHP);
     $rows = $summaries = [];
     foreach (['tiny', 'deep', 'dense'] as $profile) {
-        $reference = null;
+        $reference = [];
         $series = [];
         // Warm-up, five A/A controls, five interleaved triples in alternating order.
         for ($round = -5; $round <= 5; ++$round) {
@@ -167,8 +179,8 @@ PHP);
                     unlink('cold.img');
                 }
                 $signature = [$row['fingerprint'], $row['pixels'] ?? null, $row['code'] ?? null];
-                $reference ??= $signature;
-                ensure($signature === $reference, 'Different model or prediction');
+                $reference[$root] ??= $signature;
+                ensure($signature === $reference[$root], 'Different model or prediction within one revision');
                 $rows[] = [$profile, $round, $variant, $row];
                 if ($round === -5) {
                     continue;

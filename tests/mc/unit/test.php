@@ -8,24 +8,34 @@ class Test{
     private bool $done = false;
 
     public function __construct(string $function) {
-        if(\function_exists($function)) {
-            $this->function = $function;
-        }
-        else {
-            echo "[WARN] function {$function} is not defined, test will be skipped." . PHP_EOL;
-        }
+        $this->function = $function;
+    }
+
+    public function Reset(): void {
+        $this->done = false;
+        $this->result = false;
     }
 
     public function Run(): bool {
         $this->done = true;
+        $this->result = false;
+        if (!function_exists($this->function)) {
+            echo "[WARN] function {$this->function} is not defined." . PHP_EOL;
+            return false;
+        }
+        $failedBefore = Assert::Failed();
         try {
             $functionName = $this->function;
-            $this->result = $functionName();
+            $passed = $functionName();
+            $this->result = (bool) $passed && Assert::Failed() === $failedBefore;
         }
-        catch(\Exception $e) {
-            $this->result = false;
-            echo "[WARN] test {$this->function} is failed with exception " . $e->getMessage() . PHP_EOL;
+        catch(\Throwable $e) {
+            echo "[WARN] {$this->function}: " . $e::class . ': ' . $e->getMessage()
+                . " ({$e->getFile()}:{$e->getLine()})" . PHP_EOL;
             return false;
+        }
+        if (!$this->result) {
+            echo "[WARN] test {$this->function} failed." . PHP_EOL;
         }
         return $this->result;
     }

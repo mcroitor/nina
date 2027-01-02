@@ -65,7 +65,7 @@ function evaluate(Network $net, HashingEncoder $encoder, array $meta, iterable $
     }
     return [
         'fragments' => $total,
-        'centroid' => metrics($labels, $matrix),
+        $meta['method'] => metrics($labels, $matrix),
         'baseline' => ['label' => $labels[$majority]] + metrics($labels, $baseline),
         'ns_per_fragment' => $elapsed / $total,
     ];

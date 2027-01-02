@@ -3,7 +3,7 @@
 /**
  * Multi-Class Digit Recognition (0-9) - Inference & CLI Showcase
  *
- * Classifies 5x7 digit patterns using the trained heterogeneous neural network.
+ * Classifies 5x7 digit patterns using the trained byte perceptron.
  *
  * Usage:
  *   1. Full 0-9 visual showcase (clean + noisy):
@@ -20,14 +20,15 @@ require_once __DIR__ . '/common.php';
 
 use mc\nina\Network;
 
-$modelFile = __DIR__ . DIRECTORY_SEPARATOR . 'digit_model.json';
+mt_srand(98);
+$modelFile = is_file(DIGIT_TRAINED_MODEL) ? DIGIT_TRAINED_MODEL : __DIR__ . '/digit_model.nina';
 if (!file_exists($modelFile)) {
     fwrite(STDERR, "Model file not found: {$modelFile}\n");
     fwrite(STDERR, "Please run 'php examples/digit_recognition/train_digits.php' first.\n");
     exit(1);
 }
 
-$network = Network::Load((string)file_get_contents($modelFile));
+$network = (new \mc\nina\serialization\BinaryModelSerializer())->load($modelFile);
 
 // Parse CLI arguments
 if ($argc > 1) {
@@ -39,17 +40,17 @@ if ($argc > 1) {
     }
 
     if ($arg1 === '--digit' || $arg1 === '-d') {
-        $digit = isset($argv[2]) ? (int)$argv[2] : 0;
-        if ($digit < 0 || $digit > 9) {
+        if (!preg_match('/^[0-9]$/D', $argv[2] ?? '')) {
             fwrite(STDERR, "Error: --digit must be between 0 and 9.\n");
             exit(1);
         }
-        $noise = 0.0;
-        for ($i = 3; $i < $argc; $i++) {
-            if (($argv[$i] === '--noise' || $argv[$i] === '-n') && isset($argv[$i + 1])) {
-                $noise = max(0.0, min(0.5, (float)$argv[$i + 1]));
-            }
+        $digit = (int) $argv[2];
+        if ($argc !== 3 && ($argc !== 5 || !in_array($argv[3], ['--noise', '-n'], true)
+            || !is_numeric($argv[4]) || $argv[4] < 0 || $argv[4] > 0.5)) {
+            fwrite(STDERR, "Error: expected --noise with a pixel flip probability in [0, 0.5].\n");
+            exit(1);
         }
+        $noise = (float) ($argv[4] ?? 0);
 
         $basePatterns = getBaseDigitPatterns();
         $pattern = addDigitNoise($basePatterns[$digit], $noise);
@@ -59,7 +60,12 @@ if ($argc > 1) {
     }
 
     // Load from file path
-    $pattern = loadDigitPatternFile($arg1);
+    try {
+        $pattern = loadDigitPatternFile($arg1);
+    } catch (RuntimeException|InvalidArgumentException $e) {
+        fwrite(STDERR, $e->getMessage() . PHP_EOL);
+        exit(1);
+    }
     inspectSinglePattern($network, $pattern, "File: " . basename($arg1));
     exit(0);
 }
@@ -87,7 +93,7 @@ function inspectSinglePattern(Network $network, array $pattern, string $title, ?
     echo "Class Activation Distribution (0–9):\n";
     echo "------------------------------------------------------------\n";
     for ($d = 0; $d < DIGIT_CLASSES; $d++) {
-        $score = $result['raw_scores'][$d];
+        $score = $result['rankings'][$d];
         $barLen = (int)round(max(0.0, min(1.0, $score)) * 25);
         $bar = str_repeat('█', $barLen) . str_repeat('░', 25 - $barLen);
         $marker = ($d === $predicted) ? ' ◄ PREDICTED' : '';
@@ -183,6 +189,10 @@ function runShowcase(Network $network): void
     echo sprintf("   • Canonical Digits Accuracy: %d/10 (%d%%)\n", $correctClean, $correctClean * 10);
     echo sprintf("   • LCD Font Variant Accuracy: %d/10 (%d%%)\n", $correctVariant, $correctVariant * 10);
     echo sprintf("   • Noisy Digits Accuracy:     %d/10 (%d%%)\n\n", $correctNoisy, $correctNoisy * 10);
+    if ($correctClean !== DIGIT_CLASSES || $correctVariant !== DIGIT_CLASSES) {
+        fwrite(STDERR, "Missed a clean digit template.\n");
+        exit(1);
+    }
 }
 
 function printUsage(): void

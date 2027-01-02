@@ -13,21 +13,21 @@ final class ModelFile
         $dir = dirname($path);
         if ($path === '' || str_contains($path, '://') || !is_dir($dir) || is_link($path)
             || (file_exists($path) && (!$overwrite || !is_file($path)))) {
-            throw new SerializationException('Invalid or occupied output path');
+            throw SerializationException::fileError('write', $path, 'Invalid or occupied output path');
         }
         $tmp = $dir . '/.nina-' . bin2hex(random_bytes(16));
         $stream = @fopen($tmp, 'xb');
         if (!$stream) {
-            throw new SerializationException('Cannot create temporary model');
+            throw SerializationException::fileError('write', $path, 'Cannot create temporary model');
         }
         try {
             $write($stream);
             if (!fflush($stream) || !fclose($stream)) {
-                throw new SerializationException('Cannot flush model');
+                throw SerializationException::fileError('write', $path, 'Cannot flush model');
             }
             // link fails atomically if another writer has already published this path.
             if (!($overwrite ? @rename($tmp, $path) : @link($tmp, $path))) {
-                throw new SerializationException('Cannot publish model');
+                throw SerializationException::fileError('write', $path, 'Cannot publish model');
             }
         } finally {
             if (is_resource($stream)) {

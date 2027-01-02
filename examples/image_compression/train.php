@@ -29,7 +29,7 @@ function validationMse(Codec $codec, array $paths): float
 
 command('Обучение автоэнкодера: ' . implode(' | ', array_keys(PROFILES)), [
     'data' => null, 'model' => null, 'profile' => 'tiny', 'seed' => 97,
-    'epochs' => 20, 'batch' => 16, 'rate' => 0.001, 'bias' => false, 'force' => false,
+    'epochs' => 20, 'batch' => 16, 'rate' => 1.0, 'force' => false,
 ], function (array $args): void {
     $dir = $args['data'];
     $model = $args['model'];
@@ -40,7 +40,7 @@ command('Обучение автоэнкодера: ' . implode(' | ', array_key
     foreach ([$model, $log] as $path) {
         guardOutput($path, $inputs, $args['force']);
     }
-    $network = buildNetwork($args['profile'], $args['seed'], $args['bias']);
+    $network = buildNetwork($args['profile'], $args['seed']);
     $codec = new Codec($network, $args['profile']);
     $pairs = [];
     $maxBlocks = $codec->b === 8 ? 12288 : 8192;

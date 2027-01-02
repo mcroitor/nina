@@ -12,7 +12,6 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\schedule
  * @author Mihail Croitor
- * @version 1.0.0
  */
 class StepDecaySchedule implements LearningRateSchedule
 {

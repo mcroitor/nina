@@ -4,7 +4,6 @@ namespace mc\nina\optimizer;
 
 use mc\nina\Cell;
 use mc\nina\exception\ValidationException;
-use mc\nina\exception\ComputationException;
 
 /**
  * Stochastic Gradient Descent (SGD) optimizer.
@@ -14,15 +13,12 @@ use mc\nina\exception\ComputationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class SGD extends AbstractOptimizer implements BiasAwareOptimizer
+class SGD extends AbstractOptimizer implements CheckpointableOptimizer
 {
     use ParameterUpdates;
     private float $momentum;
     private bool $nesterov;
-    /** Velocity buffers keyed by cell identity. */
-    private \WeakMap $velocities;
 
     /**
      * @param float $momentum Momentum factor (0 <= momentum < 1, default 0.0)
@@ -37,7 +33,6 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
-        $this->velocities = new \WeakMap();
         $this->setMomentum($momentum);
         $this->nesterov = $nesterov;
     }
@@ -70,67 +65,39 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         $this->nesterov = $nesterov;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state, int $scale): array
     {
-        $this->validateLearningRate($learningRate);
-        
-        $dna = $cell->GetDna();
-        $size = count($dna);
-
-        if (count($gradients) !== $size) {
-            throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
-        }
-
-        $cellKey = $cell;
-        $width = $size;
-        $size += (int)($db !== null);
-        if ($this->momentum > 0.0 && !isset($this->velocities[$cellKey])) {
-            $this->velocities[$cellKey] = array_fill(0, $size, 0.0);
-        }
-
         $deltas = [];
-        for ($i = 0; $i < $size; $i++) {
-            $gradient = $i === $width ? $db : $gradients[$i];
-            if (!is_numeric($gradient)) {
-                throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
-            }
-            $g = (float)$gradient;
-            if (!is_finite($g)) {
-                throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-            }
-
-            // Apply regularization (L1 / L2)
-            if ($i < $width) {
-                $g = $this->applyRegularization($g, $dna[$i]);
-            }
-
+        foreach ($gradients as $i => $g) {
+            $g /= $regularize && $i !== $biasIndex ? \mc\FIXED_ONE : $scale;
             if ($this->momentum > 0.0) {
-                // v = momentum * v + g
-                $this->velocities[$cellKey][$i] = $this->momentum * $this->velocities[$cellKey][$i] + $g;
-                if ($this->nesterov) {
-                    $step = $this->momentum * $this->velocities[$cellKey][$i] + $g;
-                } else {
-                    $step = $this->velocities[$cellKey][$i];
-                }
+                $v = $this->momentum * ($state['velocity'][$i] ?? 0.0) + $g;
+                $state['velocity'][$i] = $v;
+                $step = $this->nesterov ? $this->momentum * $v + $g : $v;
             } else {
                 $step = $g;
             }
 
-            // Weight delta: -learningRate * step
-            $deltas[] = -$learningRate * $step;
+            $deltas[] = -$rate * $step;
         }
-
-        unset($dna); // Release the read snapshot before writing to the cell.
-        $this->commitDeltas($cell, $deltas);
+        return $deltas;
     }
 
-    public function reset(): void
+    /** @internal Plain SGD only; sparse training validates the optimizer configuration. */
+    public function updateSparse(Cell $cell, array $row, int $db, float $rate, int $gradientScale = 1): void
     {
-        $this->velocities = new \WeakMap();
-    }
-
-    public function __clone()
-    {
-        $this->velocities = clone $this->velocities;
+        $this->validateLearningRate($rate);
+        if ($gradientScale < 1) {
+            throw ValidationException::invalidValue('gradientScale', $gradientScale, 'positive integer');
+        }
+        $steps = [];
+        foreach ($row as $i => $g) {
+            if (!is_int($i) || $i < 0 || $i >= $cell->GetSize() || !is_int($g)) {
+                throw new \InvalidArgumentException('Invalid sparse gradient');
+            }
+            $steps[$i] = -$rate * ($g / $gradientScale);
+        }
+        $steps[$cell->GetSize()] = -$rate * ($db / $gradientScale);
+        $this->commitDeltas($cell, $steps, $this->states[$cell] ?? [], true);
     }
 }

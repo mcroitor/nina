@@ -4,14 +4,14 @@
     "description": "Neural network for letter 'a' recognition on 8x8 pixel sprites",
     "architecture": {
       "input_size": 64,
-      "hidden_sizes": [32, 16],
+      "hidden_sizes": [],
       "activation_function": "tanh"
     },
     "output": {
       "type": "classification",
-      "threshold": 0.5,
-      "target_positive": 0.8,
-      "target_negative": 0.2
+      "threshold": 127,
+      "target_positive": 204,
+      "target_negative": 51
     }
   },
   "dataset": {
@@ -36,8 +36,8 @@
   },
   "backpropagation": {
     "max_epochs": 100,
-    "learning_rate": 0.01,
-    "target_loss": 0.05,
+    "learning_rate": 0.05,
+    "target_loss": 100,
     "batch_size": 1,
     "loss_function": "mse",
     "early_stop_patience": 10,
@@ -50,8 +50,8 @@
     "ga_mutation_rate": 0.1,
     "ga_target_fitness": 0.8,
     "bp_max_epochs": 50,
-    "bp_learning_rate": 0.005,
-    "bp_target_loss": 0.05,
+    "bp_learning_rate": 0.025,
+    "bp_target_loss": 100,
     "transition_threshold": 0.7
   },
   "multiobjective": {

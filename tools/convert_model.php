@@ -58,68 +58,31 @@ function importJson(string $path): Network
             throw new RuntimeException('Ожидаются нейроны');
         }
         foreach ($layer['cells'] as $cell) {
-            fields($cell, ['name', 'dna'], ['activation', 'bias']);
+            fields($cell, ['name', 'dna', 'activation', 'bias', 'format', 'shift']);
             if (array_key_exists('activation', $cell) && (!is_string($cell['activation'])
                 || !in_array(strtolower($cell['activation']), ['relu', 'sigmoid', 'tanh', 'softmax'], true))) {
                 throw new RuntimeException('Неизвестная активация');
-            }
-            if (!is_array($cell['dna'])) {
-                throw new RuntimeException('Неверная DNA');
-            }
-            foreach ($cell['dna'] as $value) {
-                if ((!is_float($value) && !is_int($value)) || !is_finite($value)) {
-                    throw new RuntimeException('Недопустимый вес');
-                }
             }
         }
     }
     try {
         return Network::fromArray($data);
     } catch (Throwable $e) {
-        throw new RuntimeException('Неверная архитектура JSON');
+        throw new RuntimeException('Неверная архитектура JSON или параметры вне целого диапазона 0…255');
     }
 }
 
 function exportJson(Network $network): string
 {
-    $precision = ini_get('serialize_precision');
-    try {
-        ini_set('serialize_precision', '-1');
-        $json = $network->Json();
-    } finally {
-        ini_set('serialize_precision', (string)$precision);
-    }
-    $copy = Network::Load($json);
-    $lostZero = false;
-    foreach ($network->layersInOrder() as $i => $layer) {
-        foreach ($layer->cellsInOrder() as $j => $cell) {
-            $restored = $copy->GetLayer($i)->GetCell($j);
-            $bias = $cell->getBias();
-            if ($bias !== $restored->getBias()) {
-                throw new RuntimeException('JSON изменяет смещение');
-            }
-            if ($bias === 0.0 && pack('e', $bias) !== pack('e', $restored->getBias())) {
-                $lostZero = true;
-            }
-            $dna = $restored->GetDna();
-            if ($dna !== $cell->GetDna()) {
-                throw new RuntimeException('JSON изменяет веса или ключи DNA');
-            }
-            foreach ($cell->GetDna() as $key => $weight) {
-                if ($weight == 0 && pack('e', $weight) !== pack('e', $dna[$key])) {
-                    $lostZero = true;
-                }
-            }
-        }
-    }
-    if ($lostZero) {
-        fwrite(STDERR, "Предупреждение: при чтении JSON теряется знак отрицательного нуля.\n");
+    $json = $network->Json();
+    if (Network::Load($json)->toArray() !== $network->toArray()) {
+        throw new RuntimeException('JSON изменяет модель');
     }
     return $json;
 }
 
 if ($argc === 2 && $argv[1] === '--help') {
-    echo USAGE . "\nJSON требует UTF-8; знак нуля и исходное написание чисел могут потеряться.\n";
+    echo USAGE . "\nNINA 2.1/2.2 и JSON nina-wide-2.1 / nina-signed-2.2 в UTF-8 с целыми параметрами 0…255.\n";
     exit(0);
 }
 try {

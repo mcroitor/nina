@@ -12,275 +12,123 @@ use mc\nina\exception\ComputationException;
 use mc\nina\exception\SerializationException;
 use mc\nina\exception\NetworkException;
 use mc\nina\exception\LayerException;
+use function mc\adjust_weight;
+use function mc\saturate;
 
 /**
- * Neural cell (neuron) implementation with weights, activation function and forward propagation.
- * 
- * The Cell class represents a single neuron in a neural network with configurable weights (DNA)
- * and an activation function. It performs forward propagation calculations and supports
- * genetic algorithm operations like mutation.
- * 
- * @package mc\nina
+ * One neuron with byte-encoded weights, a byte bias and an integer activation.
+ *
  * @author Mihail Croitor
- * @version 0.2.0
- * @since 0.1.0
  */
 class Cell
 {
-    /**
-     * Unique name identifier for this cell
-     * @var string
-     */
     private string $name;
-    
-    /**
-     * Neural weights (DNA) - values between 0 and 1 representing synaptic strengths
-     * @var array<float>
-     */
+
+    /** @var array<int> Stored bytes, including the zero point for signed weights. */
     private array $dna;
-    private bool $listWeights;
-    
-    /**
-     * Activation function for this cell
-     * @var ActivationFunction
-     */
     private ActivationFunction $activationFunction;
-    private ?float $bias;
+    private int $bias;
+    private ?int $lastWeightedSum = null;
+    private ?int $lastActivation = null;
 
-    /**
-     * Cached weighted sum from last forward pass (needed for backpropagation)
-     * @var float|null
-     */
-    private ?float $lastWeightedSum = null;
-    
-    /**
-     * Cached activation output from last forward pass (needed for backpropagation)
-     * @var float|null
-     */
-    private ?float $lastActivation = null;
-    
-    /**
-     * Cached input values from last forward pass (needed for weight gradients)
-     * @var array<float>|null
-     */
+    /** @var list<int>|null */
     private ?array $lastInputs = null;
+    private int $cacheRevision = 0;
+
+    /** @internal Detect cache replacement, even for identical predictions. */
+    public function cacheRevision(): int
+    {
+        return $this->cacheRevision;
+    }
 
     /**
-     * Constructs a new neural cell with specified weights and activation function.
-     * 
-     * Creates a neural cell with the given name, weight array (DNA), and activation function.
-     * The weights determine the strength of connections from input signals to this neuron.
-     * 
-     * @param string $name Unique identifier for this cell (must be non-empty)
-     * @param array<float> $dna Array of weights/DNA values (must be non-empty, finite numbers)
-     * @param ActivationFunction|null $activationFunction Activation function (defaults to ReLU if null)
-     * 
-     * @throws ValidationException When name is empty or DNA array is invalid
-     * @throws ComputationException When DNA contains non-finite values (NaN, Infinity)
-     * 
-     * @example
-     * ```php
-     * use mc\nina\Cell;
-     * use mc\nina\activation\Sigmoid;
-     * 
-     * $cell = new Cell("neuron1", [0.5, -0.3, 0.8], new Sigmoid());
-     * ```
+     * Weights and bias saturate to the byte range. The default activation is ReLU.
+     *
+     * @param non-empty-array<int> $dna Stored weights. Use fromSignedWeights() for effective coefficients.
+     * @param int $shift Divide the dot product by 2^shift (0–30) and round before adding bias.
+     * @param bool $signed Subtract SIGNED_ZERO from each stored weight during computation.
+     * @throws ValidationException For invalid names, weights or shifts.
      */
-    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, ?float $bias = null)
+    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null,
+        int $bias = 0, public readonly int $shift = 0, public readonly bool $signed = false)
     {
-        // Validate name
-        if (empty(trim($name))) {
+        if ($shift < 0 || $shift > 30) {
+            throw ValidationException::outOfRange('shift', $shift, 0, 30);
+        }
+        if (trim($name) === '') {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
         }
-        
-        // Validate DNA array
+
         if (empty($dna)) {
             throw ValidationException::invalidValue('dna', 'empty array', 'non-empty array');
         }
-        
-        // Validate DNA values
-        foreach ($dna as $index => $value) {
-            if (!is_numeric($value)) {
-                throw ValidationException::invalidValue(
-                    "dna[{$index}]", 
-                    $value, 
-                    'numeric',
-                    "got " . gettype($value)
-                );
-            }
-            
-            // Check for invalid numerical values
-            if (!is_finite((float)$value)) {
-                throw ComputationException::invalidNumericalValue(
-                    $value, 
-                    "DNA value at index {$index}"
-                );
-            }
-            
-            // Convert to float for consistency
-            $dna[$index] = (float)$value;
-        }
-        
+
         $this->name = trim($name);
-        if ($bias !== null && !is_finite($bias)) {
-            throw ComputationException::invalidNumericalValue($bias, 'bias');
-        }
-        $this->bias = $bias;
-        $this->dna = $dna;
-        $this->listWeights = array_is_list($dna);
-        $this->activationFunction = $activationFunction ?? new ReLU(); // Default to ReLU
+        $this->bias = saturate($bias);
+        $this->dna = self::validateInputs($dna, 'dna');
+        $this->activationFunction = $activationFunction ?? new ReLU();
     }
 
     /**
-     * Factory method to create a cell with uniform weight initialization.
-     * 
-     * Creates a new neural cell with all weights initialized to the same value.
-     * This is useful for creating cells with predictable initial states or
-     * for testing purposes.
-     * 
-     * @param string $name Unique identifier for the cell (must be non-empty)
-     * @param int $size Number of weights/inputs for this cell (must be positive)
-     * @param float $value Initial value for all weights (must be finite, defaults to 0.0)
-     * @param ActivationFunction|null $activationFunction Activation function (defaults to ReLU if null)
-     * 
-     * @return Cell New cell instance with uniform weights
-     * 
-     * @throws ValidationException When name is empty or size is not positive
-     * @throws ComputationException When value is not finite (NaN, Infinity)
-     * 
-     * @example
-     * ```php
-     * // Create cell with 5 weights all set to 0.1
-     * $cell = Cell::Create("input_neuron", 5, 0.1);
-     * 
-     * // Create cell with ReLU activation
-     * $cell = Cell::Create("hidden_neuron", 3, 0.5, new ReLU());
-     * ```
+     * Create a cell with identical unsigned weights.
+     *
+     * @throws ValidationException For an empty name or nonpositive size.
      */
-    public static function Create(string $name, int $size, float $value = 0., ?ActivationFunction $activationFunction = null, bool $withBias = false): Cell
+    public static function Create(string $name, int $size, int $value = 0, ?ActivationFunction $activationFunction = null, int $bias = 0): Cell
     {
-        // Validate parameters
-        if (empty(trim($name))) {
-            throw ValidationException::invalidValue('name', $name, 'non-empty string');
-        }
-        
         if ($size <= 0) {
             throw ValidationException::outOfRange('size', $size, 1);
         }
-        
-        if (!is_finite($value)) {
-            throw ComputationException::invalidNumericalValue($value, 'default value');
-        }
-        
-        $dna = \mc\array_create($size, $value);
-        return new Cell($name, $dna, $activationFunction, $withBias ? 0.0 : null);
+
+        $dna = array_fill(0, $size, $value);
+        return new Cell($name, $dna, $activationFunction, $bias);
     }
 
-    public function getBias(): ?float
+    public function getBias(): int
     {
         return $this->bias;
     }
 
-    public function setBias(float $bias): void
+    public function setBias(int $bias): void
     {
-        if ($this->bias === null) {
-            throw NetworkException::incompatibleOperation('setBias', 'Bias is disabled');
-        }
-        if (!is_finite($bias)) {
-            throw ComputationException::invalidNumericalValue($bias, 'bias');
-        }
-        $this->bias = $bias;
+        $this->bias = saturate($bias);
         $this->invalidateForward();
     }
 
-    /**
-     * Gets the unique name identifier of this cell.
-     * 
-     * @return string The cell's name/identifier
-     */
     public function GetName(): string
     {
         return $this->name;
     }
 
-    /**
-     * Gets the complete DNA (weights) array of this cell.
-     * 
-     * Returns a copy of the internal weights array representing the synaptic
-     * strengths of this neuron. These weights are used in forward propagation
-     * calculations.
-     * 
-     * @return array<float> Array of weights/DNA values
-     */
+    /** @return array<int> Stored bytes. Subtract zeroPoint() for effective weights. */
     public function GetDna(): array
     {
         return $this->dna;
     }
 
-    /**
-     * Gets the number of weights (input connections) in this cell.
-     * 
-     * Returns the size of the DNA array, which represents how many
-     * input connections this neuron can accept.
-     * 
-     * @return int Number of weights/inputs
-     */
     public function GetSize(): int
     {
-        return count($this->dna);
+        return \count($this->dna);
     }
 
     /**
-     * Gets a specific weight value by index.
-     * 
-     * Retrieves the weight at the specified index from the DNA array.
-     * Used for accessing individual synaptic strengths.
-     * 
-     * @param int $index Index of the weight to retrieve (0-based)
-     * 
-     * @return float The weight value at the specified index
-     * 
-     * @throws ValidationException When index is out of bounds
+     * Return the stored byte at a zero-based index.
+     *
+     * @throws ValidationException For an invalid index.
      */
-    public function GetValue(int $index): float
+    public function GetValue(int $index): int
     {
-        if ($index < 0 || $index >= count($this->dna)) {
-            throw ValidationException::outOfRange('index', $index, 0, count($this->dna) - 1);
+        if (!isset($this->dna[$index])) {
+            throw ValidationException::outOfRange('index', $index, 0, \count($this->dna) - 1);
         }
         return $this->dna[$index];
     }
 
-    /**
-     * Gets the current activation function of this cell.
-     * 
-     * Returns the activation function instance currently used by this cell
-     * for output computation. This can be any implementation of ActivationFunction
-     * interface (ReLU, Sigmoid, Tanh, Softmax, etc.).
-     * 
-     * @return ActivationFunction The current activation function instance
-     */
     public function GetActivationFunction(): ActivationFunction
     {
         return $this->activationFunction;
     }
 
-    /**
-     * Sets a new activation function for this cell.
-     * 
-     * Changes the activation function used by this cell. This affects
-     * all future calculations performed by the Calculate() method.
-     * Allows dynamic switching between different activation functions.
-     * 
-     * @param ActivationFunction $activationFunction The new activation function to use
-     * 
-     * @return void
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron1", [0.5, -0.3]);
-     * $cell->SetActivationFunction(new Sigmoid()); // Switch to Sigmoid
-     * ```
-     */
     public function SetActivationFunction(ActivationFunction $activationFunction): void
     {
         $this->activationFunction = $activationFunction;
@@ -288,27 +136,7 @@ class Cell
     }
 
     /**
-     * Creates a mutated offspring cell based on current cell (genetic algorithm operation).
-     * 
-     * Generates a new cell with randomly mutated weights while preserving the activation function.
-     * Each weight is modified by a random amount based on the mutation percentage.
-     * The new cell gets a unique UUID name to distinguish it from the parent.
-     * 
-     * This method is essential for genetic algorithm training where the population
-     * evolves through mutation and selection.
-     * 
-     * @param int $percent Mutation percentage (0-100) determining how much weights can change
-     * 
-     * @return Cell New cell with mutated weights and same activation function
-     * 
-     * @throws ValidationException When percent is negative or exceeds reasonable bounds
-     * 
-     * @example
-     * ```php
-     * $parent = new Cell("parent", [0.5, -0.3, 0.8]);
-     * $child = $parent->Born(10); // 10% mutation rate
-     * // Child will have similar but slightly different weights
-     * ```
+     * Mutate each weight and the bias with probability $percent, preserving activation, shift and signedness.
      */
     public function Born(int $percent): Cell
     {
@@ -317,40 +145,24 @@ class Cell
         foreach ($this->dna as $value) {
             $dna[] = \mc\mutate($value, $percent);
         }
-        return new Cell($name, $dna, $this->activationFunction, $this->bias);
+        $bias = \mc\mutate($this->bias, $percent);
+        return new Cell($name, $dna, $this->activationFunction, $bias, $this->shift, $this->signed);
     }
 
     /**
-     * Performs forward propagation through this neural cell.
-     * 
-     * Calculates the weighted sum of inputs and applies the activation function.
-     * This is the core computation of a neural cell: sum(input[i] * weight[i]) -> activation_function.
-     * Input array size must match the number of weights (DNA size).
-     * 
-     * @param array<float> $values Input values to process (must be non-empty)
-     * 
-     * @return float Activated output value after applying activation function
-     * 
-     * @throws ValidationException When input array is empty or size doesn't match DNA size
-     * @throws ComputationException When input contains non-finite values or computation fails
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron1", [0.5, -0.3, 0.8]);
-     * $input = [1.0, 0.5, -0.2];
-     * $output = $cell->Calculate($input); // Returns activated result
-     * ```
+     * @param list<int> $values One input per weight.
+     * @throws ValidationException For an invalid input vector.
+     * @throws ComputationException If arithmetic or activation fails.
      */
-    public function Calculate(array $values): float
+    public function Calculate(array $values): int
     {
-        $this->checkInputSize(count($values));
-        return $this->activateSum($this->dotProduct(self::validateInputs($values), false));
+        return $this->activateSum($this->CalculateRaw($values));
     }
 
-    private function activateSum(float $weightedSum): float
+    private function activateSum(int $weightedSum): int
     {
         try {
-            return $this->activationFunction->activate($weightedSum);
+            return saturate($this->activationFunction->activate($weightedSum));
         } catch (\Exception $e) {
             throw ComputationException::domainError(
                 'activation function',
@@ -361,39 +173,21 @@ class Cell
     }
 
     /**
-     * Calculates raw weighted sum without applying activation function.
-     * 
-     * Computes the dot product of input values and weights (DNA) without activation.
-     * This is useful for debugging, analysis, or when you need the pre-activation value.
-     * Formula: sum(input[i] * weight[i]) for i in 0..length-1
-     * 
-     * @param array<float> $values Input values to multiply with weights (must match DNA size)
-     * 
-     * @return float Raw weighted sum before activation function
-     * 
-     * @throws ValidationException When input array is empty or size doesn't match DNA size
-     * @throws ComputationException When input contains non-finite values
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron1", [0.5, -0.3, 0.8]);
-     * $input = [1.0, 0.5, -0.2];
-     * $raw = $cell->CalculateRaw($input); // Returns: 1.0*0.5 + 0.5*(-0.3) + (-0.2)*0.8 = 0.19
-     * ```
+     * Return bias + round(sum(input × effective weight) / 2^shift) before activation.
+     *
+     * @param list<int> $values One input per weight.
+     * @throws ValidationException For an invalid input vector.
+     * @throws ComputationException For non-finite inputs or integer overflow.
      */
-    public function CalculateRaw(array $values): float
+    public function CalculateRaw(array $values): int
     {
         $this->checkInputSize(count($values));
-        return $this->dotProduct(self::validateInputs($values), true);
+        return $this->dotProduct(self::validateInputs($values));
     }
 
     private function checkInputSize(int $inputSize): void
     {
-        $dnaSize = count($this->dna);
-        if ($inputSize === 0) {
-            throw ValidationException::invalidValue('input_values', 'empty array', 'non-empty array');
-        }
-        
+        $dnaSize = \count($this->dna);
         if ($inputSize !== $dnaSize) {
             throw ValidationException::invalidArraySize(
                 'input_values',
@@ -403,63 +197,64 @@ class Cell
         }
     }
 
-    private static function validateInputs(array $values): array
+    private static function validateInputs(array $values, string $field = 'input_values'): array
     {
-        $inputSize = count($values);
-        $numeric = null;
-        for ($i = 0; $i < $inputSize; $i++) {
-            if (!is_numeric($values[$i])) {
-                throw ValidationException::invalidValue(
-                    "input_values[{$i}]",
-                    $values[$i],
-                    'numeric',
-                    "got " . gettype($values[$i])
-                );
-            }
-            
-            $value = (float)$values[$i];
-            
-            // Check for invalid numerical values
-            if (!is_finite($value)) {
-                throw ComputationException::invalidNumericalValue(
-                    $value,
-                    "input value at index {$i}"
-                );
-            }
-            
-            // Layer outputs are already floats. Only allocate a new vector
-            // when conversion is required, without writing through references.
-            if ($numeric === null && !is_float($values[$i])) {
-                $numeric = [];
-                for ($j = 0; $j < $i; ++$j) {
-                    $numeric[] = $values[$j];
-                }
-            }
-            if ($numeric !== null) {
-                $numeric[] = $value;
-            }
+        if (!array_is_list($values)) {
+            throw ValidationException::invalidValue($field, 'non-list', 'dense list');
         }
-        return $numeric ?? $values;
+        $normalized = [];
+        foreach ($values as $i => $value) {
+            if ($field === 'dna') {
+                if (!is_int($value)) {
+                    throw ValidationException::invalidValue("dna[$i]", $value, 'int', 'got ' . gettype($value));
+                }
+                $normalized[$i] = saturate($value);
+                continue;
+            }
+            if ($field === 'input_values') {
+                if (!\mc\is_byte($value)) {
+                    throw ValidationException::invalidValue("input_values[$i]", $value, 'whole number in [0,255]');
+                }
+                $normalized[] = (int) $value;
+                continue;
+            }
+            if (!is_numeric($value)) {
+                $shown = is_scalar($value) ? $value : get_debug_type($value);
+                throw ValidationException::invalidValue("{$field}[{$i}]", $shown, 'numeric', 'got ' . gettype($value));
+            }
+            $normalized[$i] = \mc\gradient(+$value);
+        }
+        return $normalized;
     }
 
-    private function dotProduct(array $numeric, bool $raw): float
+    /** Construct from effective coefficients, while GetDna and setDna always use bytes. */
+    public static function fromSignedWeights(string $name, array $weights, ?ActivationFunction $activationFunction = null,
+        int $bias = 0, int $shift = 0): self
     {
-        $size = count($numeric);
-        $weights = $this->dna;
-        $result = $this->bias ?? 0.0;
-        for ($i = 0; $i < $size; ++$i) {
-            $result += $numeric[$i] * $weights[$i];
+        $dna = [];
+        foreach ($weights as $i => $weight) {
+            if (!is_int($weight) || $weight < -\mc\SIGNED_ZERO || $weight >= \mc\SIGNED_ZERO) {
+                throw ValidationException::invalidValue("weights[$i]", $weight, 'integer in [-128,127]');
+            }
+            $dna[$i] = $weight + \mc\SIGNED_ZERO;
         }
-        
-        // Check for numerical overflow in result
-        if (!is_finite($result)) {
-            throw ComputationException::invalidNumericalValue(
-                $result,
-                ($raw ? 'raw calculation result' : 'weighted sum calculation') . " in cell '{$this->name}'"
-            );
+        return new self($name, $dna, $activationFunction, $bias, $shift, true);
+    }
+
+    public function zeroPoint(): int
+    {
+        return $this->signed ? \mc\SIGNED_ZERO : 0;
+    }
+
+    /** Sparse entries and dense lists share the same coordinate arithmetic. */
+    private function dotProduct(array $numeric): int
+    {
+        $result = 0;
+        $zero = $this->zeroPoint();
+        foreach ($numeric as $i => $value) {
+            $result += $value * ($this->dna[$i] - $zero);
         }
-        
-        return $result;
+        return $this->bias + \mc\rounded_div($result, 1 << $this->shift);
     }
 
     /**
@@ -475,26 +270,29 @@ class Cell
     /** @internal Sparse inference never writes training state. */
     public static function evaluateSparseCells(array $cells, SparseVector $input, string $layerName): array
     {
-        return self::evaluateLayer($cells, $input->entries(), $layerName, null, $input->dimension());
+        return self::evaluateLayer($cells, $input->inputEntries(), $layerName, null, $input->dimension());
     }
 
-    private function sparseDotProduct(array $entries): float
+    /** @internal Keep logits and activations only; the trainer owns the input. */
+    public static function forwardSparseForTraining(Layer $layer, SparseVector $input): array
     {
-        if (!$this->listWeights) {
-            throw NetworkException::incompatibleOperation('calculateSparse', 'Weights must be a list');
+        if ($layer::class !== Layer::class) {
+            throw NetworkException::incompatibleOperation('sparse training', 'Custom first Layer');
         }
-        $sum = $this->bias ?? 0.0;
-        foreach ($entries as $i => $value) {
-            $sum += $value * $this->dna[$i];
-        }
-        if (!is_finite($sum)) {
-            throw ComputationException::invalidNumericalValue($sum, "weighted sum in '{$this->name}'");
-        }
-        return $sum;
+        return self::evaluateLayer(
+            iterator_to_array($layer->cellsInOrder(), false),
+            $input->inputEntries(),
+            $layer->GetName(),
+            0,
+            $input->dimension()
+        );
     }
-
     private static function evaluateLayer(
-        array $cells, array $values, string $layerName, ?int $layerIndex, ?int $sparseDimension
+        array $cells,
+        array $values,
+        string $layerName,
+        ?int $layerIndex,
+        ?int $sparseDimension
     ): array {
         $cache = $layerIndex !== null;
         $numeric = null;
@@ -516,12 +314,8 @@ class Cell
                 }
                 $cell->checkInputSize($size);
                 $softmax = $cell->activationFunction::class === Softmax::class;
-                if ($sparseDimension !== null) {
-                    $sum = $cell->sparseDotProduct($values);
-                } else {
-                    $numeric ??= self::validateInputs($values);
-                    $sum = $cell->dotProduct($numeric, $softmax || $cache);
-                }
+                $numeric ??= $sparseDimension === null ? self::validateInputs($values) : $values;
+                $sum = $cell->dotProduct($numeric);
                 if ($softmax) {
                     $group[count($result)] = $cell;
                     $logits[] = $sum;
@@ -532,9 +326,10 @@ class Cell
                     $result[] = $cell->activateSum($sum);
                     continue;
                 }
-                $cell->lastInputs = $values;
+                ++$cell->cacheRevision;
+                $cell->lastInputs = $sparseDimension === null ? $numeric : null;
                 $cell->lastWeightedSum = $sum;
-                $cell->lastActivation = $cell->activationFunction->activate($cell->lastWeightedSum);
+                $cell->lastActivation = $cell->activateSum($sum);
                 $result[] = $cell->lastActivation;
             }
             if ($group) {
@@ -543,7 +338,8 @@ class Cell
                 foreach ($group as $position => $member) {
                     $result[$position] = $probabilities[$i];
                     if ($cache) {
-                        $member->lastInputs = $values;
+                        ++$member->cacheRevision;
+                        $member->lastInputs = $sparseDimension === null ? $numeric : null;
                         $member->lastWeightedSum = $logits[$i];
                         $member->lastActivation = $probabilities[$i];
                     }
@@ -557,6 +353,9 @@ class Cell
                     "Failed forward pass for cell {$index} in layer {$layerIndex}: " . $e->getMessage()
                 );
             }
+            if ($e instanceof ValidationException && $cell::class === self::class && $size !== count($cell->dna)) {
+                throw LayerException::dimensionMismatch($cell->GetSize(), $size, "cell $index of layer '$layerName'");
+            }
             throw LayerException::operationError(
                 'calculate',
                 "Failed to calculate cell {$index} in layer '{$layerName}': " . $e->getMessage()
@@ -565,22 +364,7 @@ class Cell
         return $result;
     }
 
-    /**
-     * Prints cell information to console for debugging purposes.
-     * 
-     * Outputs the cell's name, activation function, and all weight values
-     * in a human-readable format. Useful for debugging and inspection
-     * of neural network state during development.
-     * 
-     * @return void
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron1", [0.5, -0.3, 0.8]);
-     * $cell->Print();
-     * // Output: neuron1 (ReLU): 0.5 -0.3 0.8
-     * ```
-     */
+    /** Write the cell name, activation and stored weights to stdout. */
     public function Print(): void
     {
         echo "{$this->name} ({$this->activationFunction->getName()}): ";
@@ -591,77 +375,59 @@ class Cell
     }
 
     /**
-     * Creates a Cell instance from JSON data (deserialization).
-     * 
-     * Reconstructs a cell from its JSON representation, restoring the name,
-     * weights, and activation function. The activation function is determined
-     * by the stored name and mapped to the appropriate class. If no activation
-     * function is specified, defaults to ReLU.
-     * 
-     * @param string $json JSON string containing cell data (must be non-empty)
-     * 
-     * @return Cell Reconstructed cell instance
-     * 
-     * @throws SerializationException When JSON is invalid or activation function is unknown
-     * @throws ValidationException When loaded data is invalid
-     * 
-     * @example
-     * ```php
-     * $json = '{"name":"neuron1","dna":[0.5,-0.3,0.8],"activation":"ReLU"}';
-     * $cell = Cell::Load($json);
-     * ```
+     * Restore a versioned JSON model.
+     *
+     * @throws SerializationException For malformed JSON or unsupported cell data.
+     * @throws ValidationException For invalid constructor arguments.
      */
     public static function Load(string $json): Cell
     {
         if (empty(trim($json))) {
             throw SerializationException::invalidFormat('JSON string', 'empty string');
         }
-        
+
         $data = json_decode($json, true);
-        
+
         if ($data === null) {
             throw SerializationException::jsonError('decode', json_last_error());
         }
-        
-        return self::fromArray(is_array($data) ? $data : []);
+
+        return self::fromArray(\is_array($data) ? $data : []);
     }
 
     public static function fromArray(array $data): self
     {
-        if (!isset($data['name']) || !isset($data['dna'])) {
+        if (!is_string($data['name'] ?? null) || trim($data['name']) === '' || !isset($data['dna'])) {
             throw SerializationException::invalidFormat(
                 'Cell JSON with name and dna fields',
-                'JSON missing required fields'
+                'invalid or missing name or DNA'
             );
         }
-        
-        // Load activation function if specified, otherwise use default (ReLU)
-        $activationFunction = null;
-        if (isset($data["activation"])) {
-            try {
-                $activationFunction = self::CreateActivationFromName($data["activation"]);
-            } catch (\Exception $e) {
-                throw SerializationException::invalidFormat(
-                    'valid activation function name',
-                    $data["activation"],
-                    $e->getMessage()
-                );
+
+        $signed = ($data['format'] ?? null) === \mc\SIGNED_MODEL_FORMAT;
+        if ((!$signed && ($data['format'] ?? null) !== \mc\MODEL_FORMAT) || !is_string($data['activation'] ?? null)) {
+            throw SerializationException::invalidFormat(\mc\MODEL_FORMAT, 'missing format or activation');
+        }
+        $activationFunction = self::CreateActivationFromName($data['activation']);
+
+        $bias = $data['bias'] ?? null;
+        if (!is_int($bias) || $bias < 0 || $bias > \mc\MAX_WEIGHT) {
+            throw SerializationException::invalidFormat('byte', 'invalid bias');
+        }
+        if (!is_array($data['dna']) || !$data['dna'] || !array_is_list($data['dna'])) {
+            throw SerializationException::invalidFormat('non-empty byte list', 'invalid DNA');
+        }
+        foreach ($data['dna'] as $weight) {
+            if (!is_int($weight) || $weight < 0 || $weight > \mc\MAX_WEIGHT) {
+                throw SerializationException::invalidFormat('integer weights in [0, 255]', 'invalid DNA');
             }
         }
-        
-        $bias = $data['bias'] ?? null;
-        if ($bias !== null && ((!is_float($bias) && !is_int($bias)) || !is_finite($bias))) {
-            throw SerializationException::invalidFormat('finite number or null', 'invalid bias');
+        if (!is_int($data['shift'] ?? null) || $data['shift'] < 0 || $data['shift'] > 30) {
+            throw SerializationException::invalidFormat('integer shift in [0,30]', 'invalid shift');
         }
-        return new Cell($data["name"], $data["dna"], $activationFunction, $bias);
+        return new Cell($data["name"], $data["dna"], $activationFunction, $bias, $data['shift'], $signed);
     }
 
-    /**
-     * Create activation function instance from name
-     * 
-     * @param string $name Name of the activation function
-     * @return ActivationFunction The activation function instance
-     */
     private static function CreateActivationFromName(string $name): ActivationFunction
     {
         switch (strtolower($name)) {
@@ -674,57 +440,38 @@ class Cell
             case 'softmax':
                 return new \mc\nina\activation\Softmax();
             default:
-                return new \mc\nina\activation\ReLU(); // Default fallback
+                throw SerializationException::invalidFormat('known activation', $name);
         }
     }
 
     /**
-     * Calculate cell output and cache intermediate values for backpropagation.
-     * 
-     * Enhanced version of Calculate() that stores intermediate results needed
-     * for the backward pass in backpropagation algorithm.
-     * 
-     * @param array<float> $values Input values to multiply with weights
-     * 
-     * @return float Activated output of the cell
-     * 
-     * @throws ValidationException When input array is invalid
-     * @throws ComputationException When computation fails
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron", [0.5, -0.3], new Sigmoid());
-     * $output = $cell->ForwardPass([1.0, 0.5]); // Computes and caches for backprop
-     * ```
+     * Cache inputs, the raw sum and the activation for backpropagation.
+     *
+     * @param list<int> $values One input per weight.
+     * @throws ValidationException For an invalid input vector.
+     * @throws ComputationException If arithmetic or activation fails.
      */
-    public function ForwardPass(array $values): float
+    public function ForwardPass(array $values): int
     {
-        $this->lastActivation = $this->lastWeightedSum = $this->lastInputs = null;
-        $z = $this->CalculateRaw($values);
-        $this->lastActivation = $this->activationFunction->activate($z);
+        $this->invalidateForward();
+        if ($this::class === self::class) {
+            $this->checkInputSize(count($values));
+            $inputs = self::validateInputs($values);
+            $z = $this->dotProduct($inputs);
+        } else {
+            // Preserve custom CalculateRaw implementations.
+            $z = $this->CalculateRaw($values);
+            $inputs = self::validateInputs($values);
+        }
+        $this->lastActivation = $this->activateSum($z);
         $this->lastWeightedSum = $z;
-        $this->lastInputs = $values;
-        
+        $this->lastInputs = $inputs;
+
         return $this->lastActivation;
     }
 
-    /**
-     * Get the cached weighted sum from the last forward pass.
-     * 
-     * Returns the weighted sum (before activation) that was computed during
-     * the last call to ForwardPass(). This is needed for backpropagation.
-     * 
-     * @return float The cached weighted sum
-     * 
-     * @throws ComputationException When no forward pass has been performed
-     * 
-     * @example
-     * ```php
-     * $cell->ForwardPass([1.0, 0.5]);
-     * $weightedSum = $cell->getLastWeightedSum(); // Gets cached value
-     * ```
-     */
-    public function getLastWeightedSum(): float
+    /** @throws NetworkException If the cached sum is unavailable. */
+    public function getLastWeightedSum(): int
     {
         if ($this->lastWeightedSum === null) {
             throw NetworkException::incompatibleOperation(
@@ -732,27 +479,12 @@ class Cell
                 'No forward pass has been performed. Call ForwardPass() first.'
             );
         }
-        
+
         return $this->lastWeightedSum;
     }
 
-    /**
-     * Get the cached activation output from the last forward pass.
-     * 
-     * Returns the activation output that was computed during the last call
-     * to ForwardPass(). This is needed for some backpropagation computations.
-     * 
-     * @return float The cached activation output
-     * 
-     * @throws ComputationException When no forward pass has been performed
-     * 
-     * @example
-     * ```php
-     * $cell->ForwardPass([1.0, 0.5]);
-     * $activation = $cell->getLastActivation(); // Gets cached value
-     * ```
-     */
-    public function getLastActivation(): float
+    /** @throws NetworkException If the cached activation is unavailable. */
+    public function getLastActivation(): int
     {
         if ($this->lastActivation === null) {
             throw NetworkException::incompatibleOperation(
@@ -760,25 +492,13 @@ class Cell
                 'No forward pass has been performed. Call ForwardPass() first.'
             );
         }
-        
+
         return $this->lastActivation;
     }
 
     /**
-     * Get the cached input values from the last forward pass.
-     * 
-     * Returns the input values that were used during the last call to ForwardPass().
-     * This is needed for calculating weight gradients during backpropagation.
-     * 
-     * @return array<float> The cached input values
-     * 
-     * @throws ComputationException When no forward pass has been performed
-     * 
-     * @example
-     * ```php
-     * $cell->ForwardPass([1.0, 0.5]);
-     * $inputs = $cell->getLastInputs(); // Gets [1.0, 0.5]
-     * ```
+     * @return list<int> Cached dense inputs.
+     * @throws NetworkException If no dense inputs are cached.
      */
     public function getLastInputs(): array
     {
@@ -788,27 +508,16 @@ class Cell
                 'No forward pass has been performed. Call ForwardPass() first.'
             );
         }
-        
+
         return $this->lastInputs;
     }
 
     /**
-     * Calculate the derivative of the activation function at the last weighted sum.
-     * 
-     * Computes the derivative of the activation function at the weighted sum
-     * from the last forward pass. This is a key component in backpropagation.
-     * 
-     * @return float The activation function derivative
-     * 
-     * @throws ComputationException When no forward pass has been performed
-     * 
-     * @example
-     * ```php
-     * $cell->ForwardPass([1.0, 0.5]);
-     * $derivative = $cell->getActivationDerivative(); // f'(weighted_sum)
-     * ```
+     * For Softmax, return the diagonal Jacobian entry.
+     *
+     * @throws NetworkException If no forward pass is cached.
      */
-    public function getActivationDerivative(): float
+    public function getActivationDerivative(): int
     {
         if ($this->lastWeightedSum === null) {
             throw NetworkException::incompatibleOperation(
@@ -816,45 +525,29 @@ class Cell
                 'No forward pass has been performed. Call ForwardPass() first.'
             );
         }
-        
-        $y = $this->getLastActivation();
-        return match ($this->activationFunction::class) {
-            Softmax::class, activation\Sigmoid::class => $y * (1.0 - $y),
-            activation\Tanh::class => 1.0 - $y * $y,
-            default => $this->activationFunction->derivative($this->lastWeightedSum),
-        };
+
+        if ($this->activationFunction::class === Softmax::class) {
+            return Softmax::coefficient($this->getLastActivation(), $this->getLastActivation(), true);
+        }
+        return $this->activationFunction->derivative($this->lastWeightedSum);
     }
 
     /**
-     * Update weights using calculated gradients.
-     * 
-     * Applies weight updates based on gradients computed during backpropagation.
-     * Updates are applied using the formula: weight[i] = weight[i] - learning_rate * gradient[i]
-     * 
-     * @param array<float> $gradients Array of gradients for each weight (must match DNA size)
-     * @param float $learningRate Learning rate for weight updates (typically 0.001 to 0.1)
-     * 
-     * @throws ValidationException When gradients array size doesn't match DNA size
-     * @throws ComputationException When learning rate or gradients are invalid
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron", [0.5, -0.3]);
-     * $gradients = [0.01, -0.02]; // Computed by backpropagation
-     * $cell->updateWeights($gradients, 0.01); // Apply updates
-     * ```
+     * Apply one gradient step to weights only, without optimizer state.
+     *
+     * @param list<int> $gradients One signed gradient per weight.
+     * @throws ValidationException For an invalid gradient vector.
+     * @throws ComputationException For an invalid learning rate or non-finite gradient.
      */
     public function updateWeights(array $gradients, float $learningRate): void
     {
-        // Validate learning rate
         if (!is_finite($learningRate) || $learningRate <= 0) {
             throw ComputationException::invalidNumericalValue(
                 $learningRate,
                 'learning rate (must be positive and finite)'
             );
         }
-        
-        // Validate gradients array size
+
         if (count($gradients) !== count($this->dna)) {
             throw ValidationException::invalidArraySize(
                 'gradients',
@@ -862,73 +555,84 @@ class Cell
                 count($this->dna)
             );
         }
-        
-        // Validate gradient values and apply updates
-        $this->invalidateForward();
-        for ($i = 0; $i < count($this->dna); $i++) {
-            if (!is_numeric($gradients[$i])) {
-                throw ValidationException::invalidValue(
-                    "gradients[{$i}]",
-                    $gradients[$i],
-                    'numeric',
-                    "got " . gettype($gradients[$i])
-                );
-            }
-            
-            $gradient = (float)$gradients[$i];
-            
-            if (!is_finite($gradient)) {
-                throw ComputationException::invalidNumericalValue(
-                    $gradient,
-                    "gradient at index {$i}"
-                );
-            }
-            
-            // Apply weight update: w = w - learning_rate * gradient
-            $this->dna[$i] -= $learningRate * $gradient;
-            
-            // Validate updated weight
-            if (!is_finite($this->dna[$i])) {
-                throw ComputationException::invalidNumericalValue(
-                    $this->dna[$i],
-                    "updated weight at index {$i}"
-                );
-            }
+
+        $deltas = [];
+        foreach (self::validateInputs($gradients, 'gradients') as $gradient) {
+            $deltas[] = -$learningRate * $gradient;
         }
+        $this->applyDeltas($deltas);
     }
 
     /**
-     * Updates cell weights directly with new DNA values.
-     * 
-     * @param array<float> $dna New weight values (must match current DNA size)
-     * 
-     * @throws ValidationException When DNA size does not match
-     * @throws ComputationException When values are non-finite
+     * @param array<int> $dna Replacement stored bytes, with the same length as the original.
+     * @throws ValidationException For an invalid size or non-integer weights.
      */
     public function setDna(array $dna): void
     {
         if (count($dna) !== count($this->dna)) {
             throw ValidationException::invalidArraySize('dna', count($dna), count($this->dna));
         }
-        foreach ($dna as $index => $value) {
-            if (!is_numeric($value)) {
-                throw ValidationException::invalidValue("dna[{$index}]", $value, 'numeric');
-            }
-            if (!is_finite((float)$value)) {
-                throw ComputationException::invalidNumericalValue($value, "DNA value at index {$index}");
-            }
-            $dna[$index] = (float)$value;
-        }
-        $this->dna = $dna;
-        $this->listWeights = array_is_list($dna);
+        $this->dna = self::validateInputs($dna, 'dna');
         $this->invalidateForward();
     }
 
+    /** @internal Restore parameters without calling potentially failing subclass setters. */
+    final public function parameterRollback(?array $sparseRow = null): \Closure
+    {
+        $bias = $this->bias;
+        if ($sparseRow !== null) {
+            $before = [];
+            foreach ($sparseRow as $i => $_) {
+                $before[$i] = $this->dna[$i];
+            }
+            return function () use ($before, $bias): void {
+                foreach ($before as $i => $weight) {
+                    $this->dna[$i] = $weight;
+                }
+                $this->bias = $bias;
+                $this->invalidateForward();
+            };
+        }
+
+        // Keep a byte per weight without retaining the PHP array across an in-place write.
+        $before = '';
+        for ($i = 0, $n = count($this->dna); $i < $n; $i += 4096) {
+            $before .= pack('C*', ...($n <= 4096 ? $this->dna : array_slice($this->dna, $i, 4096)));
+        }
+        return function () use ($before, $bias): void {
+            $this->dna = array_values(unpack('C*', $before));
+            $this->bias = $bias;
+            $this->invalidateForward();
+        };
+    }
+
+    /** @internal Validate the entire sparse row before committing any coordinate. */
+    public function applySparseSgd(array $row, int $db, float $rate): void
+    {
+        if (
+            !is_finite($rate) || $rate <= 0
+        ) {
+            throw NetworkException::incompatibleOperation('sparse SGD', 'Invalid weights, rate or bias');
+        }
+        $bias = adjust_weight($this->bias, -$rate * $db);
+        foreach ($row as $i => $g) {
+            if (!is_int($i) || !isset($this->dna[$i]) || !is_int($g)) {
+                throw NetworkException::incompatibleOperation('sparse SGD', "Invalid gradient at $i");
+            }
+            $row[$i] = adjust_weight($this->dna[$i], -$rate * $g);
+        }
+        $this->invalidateForward();
+        foreach ($row as $i => $weight) {
+            $this->dna[$i] = $weight;
+        }
+        $this->bias = $bias;
+    }
+
     /**
-     * Applies delta adjustments directly to weights: dna[i] += deltas[i].
-     * 
-     * @param array<float> $deltas Adjustment deltas for each weight
-     * 
+     * Add signed steps, saturating at zero and MAX_WEIGHT after rounding each step.
+     *
+     * @param list<int|float> $deltas Signed amounts; +255 is a positive step.
+     *
      * @throws ValidationException When deltas size does not match DNA size
      * @throws ComputationException When deltas or results are non-finite
      */
@@ -937,31 +641,24 @@ class Cell
         if (count($deltas) !== count($this->dna)) {
             throw ValidationException::invalidArraySize('deltas', count($deltas), count($this->dna));
         }
-        $this->invalidateForward();
-        for ($i = 0; $i < count($this->dna); $i++) {
-            $delta = (float)$deltas[$i];
-            if (!is_finite($delta)) {
-                throw ComputationException::invalidNumericalValue($delta, "delta at index {$i}");
+        // Validate the whole row before the first write, without copying unshared DNA.
+        if (!array_is_list($deltas)) {
+            throw ValidationException::invalidValue('deltas', 'invalid entry', 'dense numeric list');
+        }
+        foreach ($deltas as $delta) {
+            if (!is_numeric($delta)) {
+                throw ValidationException::invalidValue('deltas', 'invalid entry', 'dense numeric list');
             }
-            $this->dna[$i] += $delta;
-            if (!is_finite($this->dna[$i])) {
-                throw ComputationException::invalidNumericalValue($this->dna[$i], "updated weight at index {$i}");
+            if (!is_int($delta) && !is_finite((float) $delta)) {
+                throw ComputationException::invalidNumericalValue((float) $delta, 'parameter delta');
             }
         }
+        foreach ($deltas as $i => $delta) {
+            $this->dna[$i] = adjust_weight($this->dna[$i], +$delta);
+        }
+        $this->invalidateForward();
     }
 
-    /**
-     * Clear cached forward pass data.
-     * 
-     * Clears all cached intermediate values from forward pass.
-     * This can be useful for memory management or debugging.
-     * 
-     * @example
-     * ```php
-     * $cell->ForwardPass([1.0, 0.5]);
-     * $cell->clearCache(); // Clears all cached values
-     * ```
-     */
     public function clearCache(): void
     {
         $this->invalidateForward();
@@ -970,46 +667,30 @@ class Cell
     // Parameter writes invalidate internal values without dispatching a user cleanup hook.
     private function invalidateForward(): void
     {
+        ++$this->cacheRevision;
         $this->lastWeightedSum = null;
         $this->lastActivation = null;
         $this->lastInputs = null;
     }
 
-    /**
-     * Serializes the cell to JSON format for persistence or transmission.
-     * 
-     * Converts the cell's state (name, weights, activation function) into a JSON string.
-     * The activation function is stored by name and can be reconstructed during loading.
-     * This enables saving trained models and restoring them later.
-     * 
-     * @return string JSON representation of the cell
-     * 
-     * @throws SerializationException When JSON encoding fails
-     * 
-     * @example
-     * ```php
-     * $cell = new Cell("neuron1", [0.5, -0.3, 0.8]);
-     * $json = $cell->Json();
-     * // Returns: {"name":"neuron1","dna":[0.5,-0.3,0.8],"activation":"ReLU"}
-     * ```
-     */
+    /** @throws SerializationException If encoding fails. */
     public function Json(): string
     {
         $json = json_encode($this->toArray());
-        
+
         if ($json === false) {
             throw SerializationException::jsonError('encode', json_last_error());
         }
-        
+
         return $json;
     }
 
     public function toArray(): array
     {
-        $data = ['name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
-        if ($this->bias !== null) {
-            $data['bias'] = $this->bias;
-        }
+        $data = ['format' => $this->signed ? \mc\SIGNED_MODEL_FORMAT : \mc\MODEL_FORMAT,
+            'name' => $this->GetName(), 'dna' => $this->GetDna(), 'activation' => $this->GetActivationFunction()->getName()];
+        $data['bias'] = $this->getBias();
+        $data['shift'] = $this->shift;
         return $data;
     }
 }

@@ -2,6 +2,8 @@
 
 namespace mc\nina\initializer;
 
+require_once __DIR__ . '/SignedInitializer.php';
+
 use mc\nina\exception\ValidationException;
 
 /**
@@ -11,21 +13,23 @@ use mc\nina\exception\ValidationException;
  * 
  * @package mc\nina\initializer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class RandomUniformInitializer implements Initializer
+class RandomUniformInitializer implements SignedInitializer
 {
-    private float $min;
-    private float $max;
+    private int $min;
+    private int $max;
+    private bool $defaultRange;
 
     /**
-     * @param float $min Lower bound (default -0.5)
-     * @param float $max Upper bound (default 0.5)
+     * Inclusive byte bounds. Without bounds, use small effective weights.
      */
-    public function __construct(float $min = -0.5, float $max = 0.5)
+    public function __construct(?int $min = null, ?int $max = null)
     {
-        if ($min >= $max) {
-            throw ValidationException::invalidValue('min', $min, "float less than max ({$max})");
+        $this->defaultRange = $min === null && $max === null;
+        $min ??= $this->defaultRange ? 1 : 0;
+        $max ??= $this->defaultRange ? 3 : \mc\MAX_WEIGHT;
+        if ($min < 0 || $min >= $max || $max > \mc\MAX_WEIGHT) {
+            throw ValidationException::invalidValue('range', "$min..$max", '0 <= min < max <= 255');
         }
         $this->min = $min;
         $this->max = $max;
@@ -36,6 +40,17 @@ class RandomUniformInitializer implements Initializer
         return 'random_uniform';
     }
 
+    public function initializeSigned(int $size, int $fanIn, int $fanOut): array
+    {
+        $weights = $this->initialize($size, $fanIn, $fanOut);
+        if ($this->defaultRange) {
+            foreach ($weights as $i => $value) {
+                $weights[$i] = \mc\SIGNED_ZERO + $value;
+            }
+        }
+        return $weights;
+    }
+
     public function initialize(int $size, int $fanIn = 0, int $fanOut = 0): array
     {
         if ($size <= 0) {
@@ -43,9 +58,8 @@ class RandomUniformInitializer implements Initializer
         }
 
         $weights = [];
-        $range = $this->max - $this->min;
         for ($i = 0; $i < $size; $i++) {
-            $weights[] = $this->min + (mt_rand() / mt_getrandmax()) * $range;
+            $weights[] = mt_rand($this->min, $this->max);
         }
         return $weights;
     }

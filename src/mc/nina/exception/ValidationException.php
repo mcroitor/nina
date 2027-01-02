@@ -17,7 +17,12 @@ class ValidationException extends NinaException
      */
     public static function invalidValue(string $parameter, $value, string $expectedType = '', string $reason = ''): self
     {
-        $message = "Invalid value for parameter '{$parameter}': {$value}";
+        $shown = match (true) {
+            is_float($value) && is_nan($value) => 'NAN',
+            is_scalar($value) => $value,
+            default => get_debug_type($value),
+        };
+        $message = "Invalid value for parameter '{$parameter}': {$shown}";
         if ($expectedType) {
             $message .= " (expected {$expectedType})";
         }

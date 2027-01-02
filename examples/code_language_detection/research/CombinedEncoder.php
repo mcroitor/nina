@@ -41,7 +41,7 @@ final readonly class CombinedEncoder implements TextEncoder
         if ($active > 1) {
             $scale = 1 / sqrt($active);
             foreach ($values as $index => $value) {
-                $values[$index] = $value * $scale;
+                $values[$index] = (int) round($value * $scale);
             }
         }
         return new SparseVector($offset, $values);

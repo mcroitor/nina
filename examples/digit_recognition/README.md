@@ -1,23 +1,9 @@
-# 🔢 Multi-Class Digit Recognition (0–9)
+# Digit recognition (0–9)
 
-NiNa 1.3.0: обучение с `seed=97`, CrossEntropy и обучаемым смещением каждого нейрона. Выход Softmax нормирован по классам. Сохранённые модели предыдущей версии доступны для прогнозирования.
-
-
-This example demonstrates **10-class digit classification (`0–9`)** on `5×7` pixel bitmaps using a **heterogeneous neural network** built with the NiNa library.
-
----
-
-## ✨ Key Features Demonstrated
-
-* **Heterogeneous Network Architecture:**
-  * **Input:** `35` pixels (`5×7` bitmap grid)
-  * **Hidden Layer:** `24` neurons with `Tanh` activation (`XavierInitializer`)
-  * **Output Layer:** `10` neurons with `Softmax` activation (one-hot encoded classes `0–9`)
-* **Adaptive Optimization:** Trained with `BackpropagationTrainer`, `Adam` optimizer, and `StepDecaySchedule`.
-* **Multi-Font & Noise Robustness:** Trained on canonical bitmaps, alternative LCD/7-segment font variants, and noisy samples.
-* **Visual CLI Inspector:** Displays `5×7` ASCII sprites (`██`, `▒▒`, `··`) and a 10-class activation bar chart.
-
----
+The byte perceptron maps 35 pixels (5 × 7) to ten Softmax scores summing to 255.
+Each output has its own trainable bias. The highest score selects the digit.
+Training starts from scratch and reports results for clean templates and noisy
+variants. These synthetic examples do not measure accuracy on handwriting.
 
 ## 🚀 Quick Start
 
@@ -25,7 +11,15 @@ This example demonstrates **10-class digit classification (`0–9`)** on `5×7` 
 ```bash
 php examples/digit_recognition/train_digits.php
 ```
-This trains the network in ~1 second, saves `examples/digit_recognition/digit_model.json`, and generates sample pattern files `digit_0.txt` through `digit_9.txt` in `examples/digit_recognition/patterns/`.
+The trainer checks all 20 clean templates, then writes `examples/digit_recognition/models/digit_model.nina`.
+Inference prefers this file and falls back to the bundled `digit_model.nina`.
+Remove the generated file to return to the bundled model.
+
+Each pixel is an integer 0 or 1. A noise level of 0.15 flips each pixel
+independently with probability 15%. The trainer uses seed 97 for training
+and seed 98 for 80 synthetic variants. The showcase uses seed 98 for
+ten canonical digits. The clean templates must all pass; noisy results are
+reported separately.
 
 ### 2. Run the Full 0–9 Showcase
 ```bash
@@ -46,7 +40,7 @@ php examples/digit_recognition/recognize_digit.php --digit 7 --noise 0.2
 ## 📁 Directory Structure
 
 * `common.php` — `5×7` digit bitmaps (canonical & LCD variants), network builder, dataset generator, and evaluation helpers.
-* `train_digits.php` — Training script with `Adam` and `StepDecaySchedule`.
+* `train_digits.php` — Online multiclass perceptron training with a margin.
 * `recognize_digit.php` — CLI inference tool and visual showcase.
-* `digit_model.json` — Pre-trained heterogeneous neural network model.
+* `digit_model.nina` — NINA 2.1 model.
 * `patterns/digit_0.txt` .. `digit_9.txt` — Editable `5×7` text bitmaps for testing.

@@ -4,7 +4,6 @@ namespace mc\nina\optimizer;
 
 use mc\nina\Cell;
 use mc\nina\exception\ValidationException;
-use mc\nina\exception\ComputationException;
 
 /**
  * Adam (Adaptive Moment Estimation) optimizer.
@@ -16,18 +15,13 @@ use mc\nina\exception\ComputationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
-class Adam extends AbstractOptimizer implements BiasAwareOptimizer
+class Adam extends AbstractOptimizer implements CheckpointableOptimizer
 {
     use ParameterUpdates;
     private float $beta1;
     private float $beta2;
     private float $epsilon;
-
-    private \WeakMap $m;
-    private \WeakMap $v;
-    private \WeakMap $t;
 
     /**
      * @param float $beta1 Exponential decay rate for first moment (default 0.9)
@@ -44,9 +38,6 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         float $l1 = 0.0
     ) {
         parent::__construct($weightDecay, $l1);
-        $this->m = new \WeakMap();
-        $this->v = new \WeakMap();
-        $this->t = new \WeakMap();
         $this->setBeta1($beta1);
         $this->setBeta2($beta2);
         $this->setEpsilon($epsilon);
@@ -96,28 +87,9 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         return $this->epsilon;
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?float $db, float $learningRate): void
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state, int $scale): array
     {
-        $this->validateLearningRate($learningRate);
-
-        $size = $cell->GetSize();
-
-        if (count($gradients) !== $size) {
-            throw ValidationException::invalidArraySize('gradients', count($gradients), $size);
-        }
-
-        $cellKey = $cell;
-        $width = $size;
-        $size += (int)($db !== null);
-
-        // Initialize state for new cell
-        if (!isset($this->t[$cellKey])) {
-            $this->t[$cellKey] = 0;
-            $this->m[$cellKey] = array_fill(0, $size, 0.0);
-            $this->v[$cellKey] = array_fill(0, $size, 0.0);
-        }
-
-        $t = ++$this->t[$cellKey];
+        $t = $state['t'] = ($state['t'] ?? 0) + 1;
         $beta1 = $this->beta1;
         $beta2 = $this->beta2;
         $oneMinusBeta1 = 1.0 - $beta1;
@@ -125,58 +97,22 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         $epsilon = $this->epsilon;
         $biasCorrection1 = 1.0 - pow($beta1, $t);
         $biasCorrection2 = 1.0 - pow($beta2, $t);
-        $dna = ($this->weightDecay > 0.0 || $this->l1 > 0.0) ? $cell->GetDna() : null;
 
-        // Keep the hash slots, but give the loop sole ownership of both rows.
-        // PHP would retain a reference wrapper per row even after unset($m, $v).
-        $m = $this->m[$cellKey];
-        $v = $this->v[$cellKey];
-        $this->m[$cellKey] = [];
-        $this->v[$cellKey] = [];
-        try {
-            $deltas = [];
-            for ($i = 0; $i < $size; $i++) {
-                $gradient = $i === $width ? $db : $gradients[$i];
-                if (!is_numeric($gradient)) {
-                    throw ValidationException::invalidValue("gradients[{$i}]", $gradients[$i], 'numeric');
+        $deltas = [];
+        foreach ($gradients as $i => $g) {
+            if ($i === $biasIndex) {
+                // Weight-only calls leave the bias moments and their clock frozen.
+                $biasTime = $state['biasTime'] = ($state['biasTime'] ?? 0) + 1;
+                if ($biasTime !== $t) {
+                    $biasCorrection1 = 1.0 - pow($beta1, $biasTime);
+                    $biasCorrection2 = 1.0 - pow($beta2, $biasTime);
                 }
-                $g = (float)$gradient;
-                if (!is_finite($g)) {
-                    throw ComputationException::invalidNumericalValue($g, "gradient at index {$i}");
-                }
-
-                if ($dna !== null && $i < $width) {
-                    $g = $this->applyRegularization($g, $dna[$i]);
-                }
-
-                $m[$i] = $beta1 * $m[$i] + $oneMinusBeta1 * $g;
-                $v[$i] = $beta2 * $v[$i] + $oneMinusBeta2 * ($g * $g);
-                $mHat = $m[$i] / $biasCorrection1;
-                $vHat = $v[$i] / $biasCorrection2;
-
-                $step = $learningRate * $mHat / (sqrt($vHat) + $epsilon);
-                $deltas[] = -$step;
             }
-        } finally {
-            $this->m[$cellKey] = $m;
-            $this->v[$cellKey] = $v;
+            $g /= $regularize && $i !== $biasIndex ? \mc\FIXED_ONE : $scale;
+            $m = $state['m'][$i] = $beta1 * ($state['m'][$i] ?? 0.0) + $oneMinusBeta1 * $g;
+            $v = $state['v'][$i] = $beta2 * ($state['v'][$i] ?? 0.0) + $oneMinusBeta2 * ($g * $g);
+            $deltas[] = -$rate * ($m / $biasCorrection1) / (sqrt($v / $biasCorrection2) + $epsilon);
         }
-
-        unset($dna); // Release the read snapshot before writing to the cell.
-        $this->commitDeltas($cell, $deltas);
-    }
-
-    public function reset(): void
-    {
-        $this->m = new \WeakMap();
-        $this->v = new \WeakMap();
-        $this->t = new \WeakMap();
-    }
-
-    public function __clone()
-    {
-        $this->m = clone $this->m;
-        $this->v = clone $this->v;
-        $this->t = clone $this->t;
+        return $deltas;
     }
 }

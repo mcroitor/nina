@@ -3,6 +3,7 @@
 namespace mc\nina\optimizer;
 
 require_once __DIR__ . '/BiasAwareOptimizer.php';
+require_once __DIR__ . '/CheckpointableOptimizer.php';
 require_once __DIR__ . '/ParameterUpdates.php';
 
 use mc\nina\exception\ValidationException;
@@ -16,7 +17,6 @@ use mc\nina\exception\ComputationException;
  * 
  * @package mc\nina\optimizer
  * @author Mihail Croitor
- * @version 1.0.0
  */
 abstract class AbstractOptimizer implements Optimizer
 {
@@ -55,25 +55,12 @@ abstract class AbstractOptimizer implements Optimizer
         return $this->l1;
     }
 
-    /**
-     * Applies L1 and L2 regularization to a gradient.
-     * 
-     * @param float $gradient Raw gradient
-     * @param float $weight Current weight value
-     * 
-     * @return float Regularized gradient
-     */
-    protected function applyRegularization(float $gradient, float $weight): float
+    /** Return a signed Q16 gradient. Only the penalty needs floating-point coefficients. */
+    protected function applyRegularization(int $gradient, int $weight, int $scale = 1): int
     {
-        $reg = $gradient;
-        if ($this->weightDecay > 0.0) {
-            $reg += $this->weightDecay * $weight;
-        }
-        if ($this->l1 > 0.0) {
-            $sign = ($weight > 0.0) ? 1.0 : (($weight < 0.0) ? -1.0 : 0.0);
-            $reg += $this->l1 * $sign;
-        }
-        return $reg;
+        $penalty = $this->weightDecay * $weight + $this->l1 * ($weight <=> 0);
+        $fixed = \mc\rounded_div(\mc\wide_int($gradient * \mc\FIXED_ONE), $scale);
+        return \mc\wide_int($fixed + \mc\gradient($penalty * \mc\FIXED_ONE));
     }
 
     /**

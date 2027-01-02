@@ -73,17 +73,4 @@ class TrainingException extends NinaException
             ['input_size' => $inputSize, 'expected_size' => $expectedSize, 'data_type' => $dataType]
         );
     }
-
-    /**
-     * Create exception for training timeout
-     */
-    public static function trainingTimeout(int $maxEpochs, float $timeElapsed): self
-    {
-        return new self(
-            "Training timeout: reached maximum epochs ({$maxEpochs}) or time limit ({$timeElapsed}s)",
-            3005,
-            null,
-            ['max_epochs' => $maxEpochs, 'time_elapsed' => $timeElapsed]
-        );
-    }
 }

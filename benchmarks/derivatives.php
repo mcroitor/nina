@@ -30,7 +30,10 @@ if ($argv[1] === 'worker') {
             for ($i = 0; $i < 8; ++$i) {
                 $cells = [];
                 for ($j = 0; $j < 16; ++$j) {
-                    $cells[] = new Cell("C$i-$j", array_fill(0, 16, 0.05), $i % 2 ? new Sigmoid() : new Tanh());
+                    $activation = $i % 2 ? new Sigmoid() : new Tanh();
+                    $cells[] = defined('mc\MODEL_FORMAT')
+                        ? new Cell("C$i-$j", array_fill(0, 16, 1), $activation, 0, 4)
+                        : new Cell("C$i-$j", array_fill(0, 16, defined('mc\MAX_WEIGHT') ? 1 : 0.05), $activation);
                 }
                 $layers[] = new Layer("L$i", $cells);
             }

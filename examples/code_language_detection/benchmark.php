@@ -22,7 +22,7 @@ cli('benchmark.php --model=DIR --manifest=FILE --split=train|validation|test',
         $texts = $vectors = $dense = [];
         $checked = 0;
         foreach ($samples as [, $text]) {
-            $vector = $encoder->encode($text);
+            $vector = modelInput($encoder->encode($text));
             if (!$vector->nnz()) {
                 continue;
             }
@@ -41,7 +41,7 @@ cli('benchmark.php --model=DIR --manifest=FILE --split=train|validation|test',
         if (!$n) {
             throw new \RuntimeException('No non-empty vectors to benchmark');
         }
-        $encode = fn($i) => $encoder->encode($texts[$i % $n]);
+        $encode = fn($i) => modelInput($encoder->encode($texts[$i % $n]));
         $readyA = fn($i) => $net->Calculate($dense[$i % $n]);
         $readyB = fn($i) => $net->calculateSparse($vectors[$i % $n]);
         $fullA = fn($i) => $net->Calculate($encode($i)->toDense());

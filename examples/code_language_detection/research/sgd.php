@@ -9,32 +9,33 @@ use mc\nina\vector\SparseVector;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
-/** Experiment only: one bias-free softmax layer, cross-entropy, unit learning rate. */
-function weightStep(array &$weights, SparseVector $input, int $target): void
+/** Reference byte SGD for one Softmax layer at unit learning rate. */
+function weightStep(array &$weights, array &$biases, SparseVector $input, int $target): void
 {
     $entries = $input->entries();
     $logits = [];
-    foreach ($weights as $row) {
-        $sum = 0.0;
+    foreach ($weights as $j => $row) {
+        $sum = $biases[$j];
         foreach ($entries as $i => $x) {
-            $sum += $row[$i] * $x;
+            $sum += $row[$i] * \mc\byte($x);
         }
         $logits[] = $sum;
     }
     unset($row);
     foreach ((new Softmax())->activateVector($logits) as $j => $p) {
-        $delta = (int)($j === $target) - $p;
+        $gradient = $p - ($j === $target ? 255 : 0);
+        $biases[$j] = \mc\saturate($biases[$j] - $gradient);
         foreach ($entries as $i => $x) {
-            $weights[$j][$i] += $delta * $x;
+            $weights[$j][$i] = \mc\saturate($weights[$j][$i] - $gradient * $x);
         }
     }
 }
 
-function weightNetwork(array $labels, array $weights): Network
+function weightNetwork(array $labels, array $weights, array $biases): Network
 {
     $cells = [];
     foreach ($labels as $i => $label) {
-        $cells[] = new Cell("label:$label", $weights[$i], new Softmax());
+        $cells[] = new Cell("label:$label", $weights[$i], new Softmax(), $biases[$i]);
     }
     return new Network('languages', [new Layer('sgd', $cells)]);
 }
@@ -60,13 +61,14 @@ function weightSeries(array $labels, int $dimension, array $train, array $eval, 
     $results = [];
     foreach ([97, 98, 99] as $seed) {
         $rng = new Randomizer(new Mt19937($seed));
-        $weights = array_fill(0, count($labels), array_fill(0, $dimension, 0.0));
+        $weights = array_fill(0, count($labels), array_fill(0, $dimension, 0));
+        $biases = array_fill(0, count($labels), 0);
         for ($epoch = 1; $epoch <= max($epochs); ++$epoch) {
             foreach ($rng->shuffleArray($train) as [$target, $input]) {
-                weightStep($weights, $input, $target);
+                weightStep($weights, $biases, modelInput($input), $target);
             }
             if (in_array($epoch, $epochs, true)) {
-                $results[$epoch][$seed] = weightScores(weightNetwork($labels, $weights), $labels, $eval);
+                $results[$epoch][$seed] = weightScores(weightNetwork($labels, $weights, $biases), $labels, $eval);
             }
         }
         unset($weights);

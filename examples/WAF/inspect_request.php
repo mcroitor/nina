@@ -4,7 +4,7 @@
  * NiNa Web Application Firewall (WAF) - Request Inspector CLI
  *
  * Inspects HTTP query strings, form fields, headers, or JSON payloads using
- * the trained 23 -> 32 -> 16 -> 5 neural network model.
+ * the trained 92 -> 5 byte classifier.
  *
  * Usage:
  *   1. Live showcase on diverse benign & attack payloads:
@@ -21,14 +21,14 @@ require_once __DIR__ . '/waf_common.php';
 
 use mc\nina\Network;
 
-$modelPath = __DIR__ . DIRECTORY_SEPARATOR . 'waf_model.json';
+$modelPath = __DIR__ . DIRECTORY_SEPARATOR . 'waf_model.nina';
 if (!file_exists($modelPath)) {
     fwrite(STDERR, "Error: WAF model file not found at {$modelPath}\n");
     fwrite(STDERR, "Please run 'php examples/WAF/train_waf.php' first.\n");
     exit(1);
 }
 
-$network = Network::Load((string)file_get_contents($modelPath));
+$network = (new \mc\nina\serialization\BinaryModelSerializer())->load($modelPath);
 
 if ($argc > 1) {
     $arg1 = $argv[1];

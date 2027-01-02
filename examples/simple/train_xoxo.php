@@ -1,33 +1,14 @@
 <?php
 
-/**
- * XOXO (Tic-Tac-Toe) Neural Network Trainer
- * 
- * Trains a neural network to evaluate Tic-Tac-Toe board states and select optimal moves.
- * 
- * Supports two training paradigms:
- *   - Backpropagation (Default): CrossEntropy with Adam
- *   - Genetic Algorithm (--ga): Evolutionary population-based training
- * 
- * Usage:
- *   php examples/simple/train_xoxo.php            # Train using Backpropagation
- *   php examples/simple/train_xoxo.php --ga       # Train using Genetic Algorithm
- */
+require_once __DIR__ . '/../byte_classifier.php';
+require_once __DIR__ . '/board.php';
 
-require_once __DIR__ . "/../../src/autoload.php";
-
-use mc\nina\Network;
-use mc\nina\BackpropagationTrainer;
-use mc\nina\Trainer;
-use mc\nina\activation\{Softmax, Tanh};
-use mc\nina\loss\CrossEntropy;
-use mc\nina\optimizer\Adam;
-use mc\nina\initializer\XavierInitializer;
+use mc\nina\{Network, Trainer};
+use mc\nina\serialization\BinaryModelSerializer;
 
 $useGA = in_array('--ga', $argv, true) || in_array('--genetic', $argv, true);
-
 mt_srand(97);
-// 14 Canonical Tic-Tac-Toe Training Samples
+// 18 Canonical Tic-Tac-Toe Training Samples
 // 0 = Empty, 1 = X (Player), 2 = O (Opponent)
 $TRAIN_DATA = [
     [
@@ -104,91 +85,25 @@ $TRAIN_DATA = [
     ],
 ];
 
-$NET_FILE = __DIR__ . '/xoxo_model.json';
-
-echo "\n=========================================\n";
-echo "      XOXO Neural Network Trainer        \n";
-echo "=========================================\n";
-echo "Training Samples: " . count($TRAIN_DATA) . "\n";
-echo "Architecture:     9 → 18 Tanh → 9 Softmax, bias, seed=97\n";
-echo "Method:           " . ($useGA ? "Genetic Algorithm (Evolutionary)" : "Backpropagation (Gradient Descent / Adam)") . "\n";
-echo "Output Model:     {$NET_FILE}\n\n";
-
+$NET_FILE = __DIR__ . '/xoxo_model.nina';
+$serializer = new BinaryModelSerializer();
 try {
-    // 1. Initialize or Load Network
-    $resume = in_array('--resume', $argv, true);
-    if ($resume) {
-        if (!is_file($NET_FILE)) {
-            throw new RuntimeException('Missing model for --resume');
-        }
-        echo "Resuming training from existing model: {$NET_FILE}...\n";
-        $network = Network::Load(file_get_contents($NET_FILE));
-        if ($network->GetNrLayers() !== 2) {
-            throw new RuntimeException('Incompatible XOXO model: expected two layers');
-        }
-        foreach ([[9, 18, Tanh::class], [18, 9, Softmax::class]] as $i => [$inputs, $size, $type]) {
-            $layer = $network->GetLayer($i);
-            if ($layer->GetSize() !== $size) {
-                throw new RuntimeException("Incompatible XOXO layer $i");
-            }
-            foreach ($layer->cellsInOrder() as $cell) {
-                if ($cell->GetSize() !== $inputs || $cell->GetActivationFunction()::class !== $type
-                    || $cell->getBias() === null) {
-                    throw new RuntimeException("Incompatible XOXO cell in layer $i");
-                }
-            }
-        }
-    } else {
-        echo "Creating fresh neural network with Xavier initialization...\n";
-        $hidden = $output = [];
-        for ($i = 0; $i < 18; ++$i) {
-            $hidden[] = Cell::Create("h$i", 9, 0.0, new Tanh(), true);
-        }
-        for ($i = 0; $i < 9; ++$i) {
-            $output[] = Cell::Create("move$i", 18, 0.0, new Softmax(), true);
-        }
-        $network = new Network('XOXO_AI', [new Layer('hidden', $hidden), new Layer('moves', $output)]);
-        $network->initializeWeights(new XavierInitializer());
-    }
-
-    $startTime = microtime(true);
-    // Both trainers learn the same move, encoded as a one-hot vector.
-    $pairs = [];
+    $network = in_array('--resume', $argv, true)
+        ? $serializer->load($NET_FILE) : byteClassifier('moves', 18, 9);
+    $pairs = $samples = [];
     foreach ($TRAIN_DATA as $sample) {
-        $target = array_map(static fn($before, $after) => (float)($before === 0 && $after !== 0),
+        $target = array_map(static fn($before, $after) => $before === 0 && $after !== 0 ? 255 : 0,
             $sample['input'], $sample['target']);
-        if (array_sum($target) !== 1.0) {
+        if (array_sum($target) !== 255) {
             throw new RuntimeException('Expected one new move');
         }
-        $pairs[] = [array_map(static fn($v) => $v / 2.0, $sample['input']), $target];
+        $input = boardBits($sample['input']);
+        $pairs[] = [$input, $target];
+        $samples[] = [$input, array_search(255, $target, true)];
     }
-
+    $startTime = microtime(true);
     if (!$useGA) {
-        // =========================================================================
-        // BACKPROPAGATION TRAINING (Fast, Accurate, Recommended)
-        // =========================================================================
-        $learningRate = 0.05;
-        $maxEpochs = 500;
-        $targetLoss = 0.005;
-
-        echo "Configuring Backpropagation Trainer (Adam, lr={$learningRate})...\n";
-        $trainer = new BackpropagationTrainer(
-            $network,
-            new CrossEntropy(),
-            $learningRate,
-            new Adam()
-        );
-
-        echo "Training for up to {$maxEpochs} epochs (target loss: {$targetLoss})...\n";
-        $epochLosses = $trainer->trainBatch($pairs, $maxEpochs, $targetLoss, count($pairs));
-
-        $trainingTime = microtime(true) - $startTime;
-        $finalLoss = end($epochLosses);
-        $totalEpochs = count($epochLosses);
-
-        echo "✓ Training finished in " . round($trainingTime, 3) . "s ({$totalEpochs} epochs, final loss: " . round($finalLoss, 6) . ")\n\n";
-        $bestNetwork = $trainer->getNetwork();
-
+        $bestNetwork = fitByteClassifier($network, $samples, 200);
     } else {
         // =========================================================================
         // GENETIC ALGORITHM TRAINING (Evolutionary)
@@ -206,8 +121,6 @@ try {
         $bestAcc = evaluateMoveAccuracy($network, $TRAIN_DATA) / count($TRAIN_DATA);
 
         for ($gen = 1; $gen <= $maxGenerations; $gen++) {
-            // Trainer screens the first eight pairs. Rotate the subset across generations.
-            shuffle($pairs);
             $trainer->TrainBatch($pairs);
 
             // Periodically evaluate move accuracy
@@ -243,7 +156,7 @@ try {
 
     $correctMoves = 0;
     foreach ($TRAIN_DATA as $idx => $sample) {
-        $normInput = array_map(fn($v) => $v / 2.0, $sample['input']);
+        $normInput = boardBits( $sample['input']);
         $scores = $bestNetwork->Calculate($normInput);
 
         // Find top predicted move among empty cells
@@ -277,15 +190,10 @@ try {
     $finalAccuracy = ($correctMoves / count($TRAIN_DATA)) * 100;
     echo "\n🎯 Move Accuracy: " . round($finalAccuracy, 1) . "% ({$correctMoves}/" . count($TRAIN_DATA) . ")\n\n";
 
-    // 3. Save Trained Model
-    $json = $bestNetwork->Json();
-    if (file_put_contents($NET_FILE, $json) !== false) {
-        echo "💾 Model successfully saved to: {$NET_FILE}\n";
-        echo "📊 Size: " . number_format(strlen($json)) . " bytes\n";
-    } else {
-        throw new RuntimeException("Failed to save model to {$NET_FILE}");
+    if ($correctMoves !== count($TRAIN_DATA)) {
+        throw new RuntimeException('Missed training moves; model unchanged');
     }
-
+    $serializer->save($bestNetwork, $NET_FILE, true);
     echo "\n🎉 Model is ready! You can test it by running:\n";
     echo "   php examples/simple/xoxo.php\n\n";
 
@@ -302,7 +210,7 @@ function evaluateMoveAccuracy(Network $network, array $trainData): int
 {
     $correct = 0;
     foreach ($trainData as $sample) {
-        $normInput = array_map(fn($v) => $v / 2.0, $sample['input']);
+        $normInput = boardBits( $sample['input']);
         $scores = $network->Calculate($normInput);
 
         $bestPos = -1;

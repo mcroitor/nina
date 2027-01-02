@@ -1,0 +1,2254 @@
+{
+    "php": "8.5.7",
+    "os": "Windows NT 10.0 AMD64",
+    "revision": "2f3c262 + 1.5.0 working tree",
+    "cpu": "Intel Core i5-13600HX",
+    "jit": "disable",
+    "opcache_cli": "0",
+    "memory_limit": "128M",
+    "energy": "N\/A",
+    "command": [
+        "benchmarks\/language-training.php",
+        "--manifest=examples\/code_language_detection\/fixtures\/corpus.jsonl"
+    ],
+    "A": "sparse",
+    "B": "dense",
+    "meta": {
+        "task": "code-language",
+        "version": 1,
+        "method": "centroid",
+        "file": "model.nina",
+        "dimension": 4096,
+        "seed": 97,
+        "nina_version": "1.5.0",
+        "encoder": {
+            "type": "hashing",
+            "version": "byte-ngram-v1",
+            "unit": "byte",
+            "hash": "crc32-low-bits",
+            "n": 3,
+            "dimension": 4096,
+            "normalization": "l2"
+        },
+        "labels": [
+            "json",
+            "markdown",
+            "php"
+        ],
+        "bytes": 256,
+        "position": "prefix",
+        "source": {
+            "manifest": "corpus.jsonl",
+            "sha256": "5cee47a56fb51c12adf1647f77af79ae68bb448831200f44f12c43023a47f61a"
+        },
+        "split_id": "cb4f79af0415a10451aa8fddd40cb62c83807a5863b2b145d8b11744f4f1ad23",
+        "train_counts": [
+            1,
+            1,
+            1
+        ],
+        "skipped_empty": [
+            0,
+            0,
+            0
+        ]
+    },
+    "centroid": {
+        "model_bytes": 98413,
+        "fragments": 3,
+        "centroid": {
+            "accuracy": 1,
+            "macro_f1": 1,
+            "classes": [
+                {
+                    "label": "json",
+                    "support": 1,
+                    "precision": 1,
+                    "recall": 1,
+                    "f1": 1
+                },
+                {
+                    "label": "markdown",
+                    "support": 1,
+                    "precision": 1,
+                    "recall": 1,
+                    "f1": 1
+                },
+                {
+                    "label": "php",
+                    "support": 1,
+                    "precision": 1,
+                    "recall": 1,
+                    "f1": 1
+                }
+            ],
+            "confusion": {
+                "rows": [
+                    "json",
+                    "markdown",
+                    "php"
+                ],
+                "columns": [
+                    "json",
+                    "markdown",
+                    "php",
+                    "unknown"
+                ],
+                "counts": [
+                    [
+                        1,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        0,
+                        1,
+                        0,
+                        0
+                    ],
+                    [
+                        0,
+                        0,
+                        1,
+                        0
+                    ]
+                ]
+            }
+        },
+        "baseline": {
+            "label": "json",
+            "accuracy": 0.3333333333333333,
+            "macro_f1": 0.16666666666666666,
+            "classes": [
+                {
+                    "label": "json",
+                    "support": 1,
+                    "precision": 0.3333333333333333,
+                    "recall": 1,
+                    "f1": 0.5
+                },
+                {
+                    "label": "markdown",
+                    "support": 1,
+                    "precision": 0,
+                    "recall": 0,
+                    "f1": 0
+                },
+                {
+                    "label": "php",
+                    "support": 1,
+                    "precision": 0,
+                    "recall": 0,
+                    "f1": 0
+                }
+            ],
+            "confusion": {
+                "rows": [
+                    "json",
+                    "markdown",
+                    "php"
+                ],
+                "columns": [
+                    "json",
+                    "markdown",
+                    "php",
+                    "unknown"
+                ],
+                "counts": [
+                    [
+                        1,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1,
+                        0,
+                        0,
+                        0
+                    ],
+                    [
+                        1,
+                        0,
+                        0,
+                        0
+                    ]
+                ]
+            }
+        },
+        "ns_per_fragment": 231833.33333333334
+    },
+    "centroid_AA": {
+        "A_ns": {
+            "median": 3163000,
+            "min": 2578360,
+            "max": 3695160
+        },
+        "B_ns": {
+            "median": 2991260,
+            "min": 2920000,
+            "max": 3454220
+        },
+        "A_minus_B_ns": {
+            "median": 110580,
+            "min": -412900,
+            "max": 243000
+        },
+        "samples": [
+            {
+                "order": "AB",
+                "A": {
+                    "ns": 3200940,
+                    "base_bytes": 1919568,
+                    "peak_bytes": 2270176,
+                    "growth_bytes": 350608
+                },
+                "B": {
+                    "ns": 3102500,
+                    "base_bytes": 1919944,
+                    "peak_bytes": 2270552,
+                    "growth_bytes": 350608
+                }
+            },
+            {
+                "order": "BA",
+                "B": {
+                    "ns": 2988460,
+                    "base_bytes": 1921192,
+                    "peak_bytes": 2271800,
+                    "growth_bytes": 350608
+                },
+                "A": {
+                    "ns": 3099040,
+                    "base_bytes": 1921568,
+                    "peak_bytes": 2272176,
+                    "growth_bytes": 350608
+                }
+            },
+            {
+                "order": "AB",
+                "A": {
+                    "ns": 2578360,
+                    "base_bytes": 1922384,
+                    "peak_bytes": 2272992,
+                    "growth_bytes": 350608
+                },
+                "B": {
+                    "ns": 2991260,
+                    "base_bytes": 1922760,
+                    "peak_bytes": 2273368,
+                    "growth_bytes": 350608
+                }
+            },
+            {
+                "order": "BA",
+                "B": {
+                    "ns": 2920000,
+                    "base_bytes": 1923576,
+                    "peak_bytes": 2274184,
+                    "growth_bytes": 350608
+                },
+                "A": {
+                    "ns": 3163000,
+                    "base_bytes": 1923952,
+                    "peak_bytes": 2274560,
+                    "growth_bytes": 350608
+                }
+            },
+            {
+                "order": "AB",
+                "A": {
+                    "ns": 3695160,
+                    "base_bytes": 1924768,
+                    "peak_bytes": 2275376,
+                    "growth_bytes": 350608
+                },
+                "B": {
+                    "ns": 3454220,
+                    "base_bytes": 1925144,
+                    "peak_bytes": 2275752,
+                    "growth_bytes": 350608
+                }
+            }
+        ]
+    },
+    "cases": [
+        {
+            "seed": 97,
+            "hidden": 0,
+            "sparse": {
+                "epoch": 1,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 98434,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 1,
+                        "macro_f1": 1,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    1,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 334833.3333333333
+                }
+            },
+            "AA": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 822630,
+                            "base": 2197616,
+                            "peak": 2500336,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 844300,
+                            "base": 2423512,
+                            "peak": 2725536,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 772990,
+                            "base": 2424384,
+                            "peak": 2726408,
+                            "growth": 87696
+                        },
+                        "A": {
+                            "ns": 774460,
+                            "base": 2425136,
+                            "peak": 2727160,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 812820,
+                            "base": 2425576,
+                            "peak": 2727600,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 708420,
+                            "base": 2426328,
+                            "peak": 2728352,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 581770,
+                            "base": 2426768,
+                            "peak": 2728792,
+                            "growth": 87696
+                        },
+                        "A": {
+                            "ns": 762240,
+                            "base": 2427520,
+                            "peak": 2729544,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 676390,
+                            "base": 2427960,
+                            "peak": 2729984,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 760930,
+                            "base": 2428712,
+                            "peak": 2730736,
+                            "growth": 87696
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": 1470,
+                    "min": -84540,
+                    "max": 180470
+                },
+                "A": {
+                    "ns": {
+                        "median": 774460,
+                        "min": 676390,
+                        "max": 822630
+                    },
+                    "growth": {
+                        "median": 87696,
+                        "min": 87696,
+                        "max": 87696
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 760930,
+                        "min": 581770,
+                        "max": 844300
+                    },
+                    "growth": {
+                        "median": 87696,
+                        "min": 87696,
+                        "max": 87696
+                    }
+                }
+            },
+            "dense": {
+                "epoch": 1,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 98434,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 1,
+                        "macro_f1": 1,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    1,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 153866.66666666666
+                }
+            },
+            "AB": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 752210,
+                            "base": 2431944,
+                            "peak": 2733968,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 14233250,
+                            "base": 2616912,
+                            "peak": 3312056,
+                            "growth": 480816
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 14343060,
+                            "base": 2625264,
+                            "peak": 3320408,
+                            "growth": 480816
+                        },
+                        "A": {
+                            "ns": 618590,
+                            "base": 2441800,
+                            "peak": 2743824,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 706480,
+                            "base": 2442240,
+                            "peak": 2744264,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 14102320,
+                            "base": 2627208,
+                            "peak": 3322352,
+                            "growth": 480816
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 13933770,
+                            "base": 2627648,
+                            "peak": 3322792,
+                            "growth": 480816
+                        },
+                        "A": {
+                            "ns": 609760,
+                            "base": 2444184,
+                            "peak": 2746208,
+                            "growth": 87696
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 669800,
+                            "base": 2444624,
+                            "peak": 2746648,
+                            "growth": 87696
+                        },
+                        "B": {
+                            "ns": 13454510,
+                            "base": 2629592,
+                            "peak": 3324736,
+                            "growth": 480816
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": -13395840,
+                    "min": -13724470,
+                    "max": -12784710
+                },
+                "A": {
+                    "ns": {
+                        "median": 669800,
+                        "min": 609760,
+                        "max": 752210
+                    },
+                    "growth": {
+                        "median": 87696,
+                        "min": 87696,
+                        "max": 87696
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 14102320,
+                        "min": 13454510,
+                        "max": 14343060
+                    },
+                    "growth": {
+                        "median": 480816,
+                        "min": 480816,
+                        "max": 480816
+                    }
+                }
+            }
+        },
+        {
+            "seed": 97,
+            "hidden": 32,
+            "sparse": {
+                "epoch": 9,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.5555555555555555,
+                    0.5555555555555555
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 562866.6666666666
+                }
+            },
+            "AA": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 7078690,
+                            "base": 4264752,
+                            "peak": 7200256,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 7642530,
+                            "base": 6527376,
+                            "peak": 9462880,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 7474340,
+                            "base": 6528248,
+                            "peak": 9463752,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 7112080,
+                            "base": 6529000,
+                            "peak": 9464504,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8263500,
+                            "base": 6529440,
+                            "peak": 9464944,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 7829130,
+                            "base": 6530192,
+                            "peak": 9465696,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 9221740,
+                            "base": 6530632,
+                            "peak": 9466136,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 7669870,
+                            "base": 6531384,
+                            "peak": 9466888,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8540090,
+                            "base": 6531824,
+                            "peak": 9467328,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 7272420,
+                            "base": 6532576,
+                            "peak": 9468080,
+                            "growth": 689936
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": -362260,
+                    "min": -1551870,
+                    "max": 1267670
+                },
+                "A": {
+                    "ns": {
+                        "median": 7669870,
+                        "min": 7078690,
+                        "max": 8540090
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 7642530,
+                        "min": 7272420,
+                        "max": 9221740
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                }
+            },
+            "dense": {
+                "epoch": 9,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.3333333333333333,
+                    0.5555555555555555,
+                    0.5555555555555555
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 761333.3333333334
+                }
+            },
+            "AB": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 8124530,
+                            "base": 6535808,
+                            "peak": 9471312,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 133020300,
+                            "base": 6720776,
+                            "peak": 11473632,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 135422220,
+                            "base": 6729128,
+                            "peak": 11481984,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 8005200,
+                            "base": 6545664,
+                            "peak": 9481168,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 7542870,
+                            "base": 6546104,
+                            "peak": 9481608,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 132008820,
+                            "base": 6731072,
+                            "peak": 11483928,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 132345200,
+                            "base": 6731512,
+                            "peak": 11484368,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 7650140,
+                            "base": 6548048,
+                            "peak": 9483552,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8068960,
+                            "base": 6548488,
+                            "peak": 9483992,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 130581650,
+                            "base": 6733456,
+                            "peak": 11486312,
+                            "growth": 2507288
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": -124695060,
+                    "min": -127417020,
+                    "max": -122512690
+                },
+                "A": {
+                    "ns": {
+                        "median": 8005200,
+                        "min": 7542870,
+                        "max": 8124530
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 132345200,
+                        "min": 130581650,
+                        "max": 135422220
+                    },
+                    "growth": {
+                        "median": 2507288,
+                        "min": 2507288,
+                        "max": 2507288
+                    }
+                }
+            }
+        },
+        {
+            "seed": 98,
+            "hidden": 32,
+            "sparse": {
+                "epoch": 8,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 734933.3333333334
+                }
+            },
+            "AA": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 8026730,
+                            "base": 4298456,
+                            "peak": 7233960,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 7691470,
+                            "base": 6561080,
+                            "peak": 9496584,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 7708550,
+                            "base": 6561952,
+                            "peak": 9497456,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 9195720,
+                            "base": 6562704,
+                            "peak": 9498208,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 7926000,
+                            "base": 6563144,
+                            "peak": 9498648,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 6729730,
+                            "base": 6563896,
+                            "peak": 9499400,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 8386870,
+                            "base": 6564336,
+                            "peak": 9499840,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 7941100,
+                            "base": 6565088,
+                            "peak": 9500592,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 7823090,
+                            "base": 6565528,
+                            "peak": 9501032,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 6869060,
+                            "base": 6566280,
+                            "peak": 9501784,
+                            "growth": 689936
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": 954030,
+                    "min": -445770,
+                    "max": 1487170
+                },
+                "A": {
+                    "ns": {
+                        "median": 7941100,
+                        "min": 7823090,
+                        "max": 9195720
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 7691470,
+                        "min": 6729730,
+                        "max": 8386870
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                }
+            },
+            "dense": {
+                "epoch": 8,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    0.5555555555555555,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 651666.6666666666
+                }
+            },
+            "AB": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 10099620,
+                            "base": 6569512,
+                            "peak": 9505016,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 134767190,
+                            "base": 6754480,
+                            "peak": 11507336,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 148985470,
+                            "base": 6762832,
+                            "peak": 11515688,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 7583770,
+                            "base": 6579368,
+                            "peak": 9514872,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8903640,
+                            "base": 6579808,
+                            "peak": 9515312,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 149727120,
+                            "base": 6764776,
+                            "peak": 11517632,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 168030180,
+                            "base": 6765216,
+                            "peak": 11518072,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 8354580,
+                            "base": 6581752,
+                            "peak": 9517256,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 10958920,
+                            "base": 6582192,
+                            "peak": 9517696,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 140170960,
+                            "base": 6767160,
+                            "peak": 11520016,
+                            "growth": 2507288
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": -140823480,
+                    "min": -159675600,
+                    "max": -124667570
+                },
+                "A": {
+                    "ns": {
+                        "median": 8903640,
+                        "min": 7583770,
+                        "max": 10958920
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 148985470,
+                        "min": 134767190,
+                        "max": 168030180
+                    },
+                    "growth": {
+                        "median": 2507288,
+                        "min": 2507288,
+                        "max": 2507288
+                    }
+                }
+            }
+        },
+        {
+            "seed": 99,
+            "hidden": 32,
+            "sparse": {
+                "epoch": 6,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.5555555555555555,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 525566.6666666666
+                }
+            },
+            "AA": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 7993180,
+                            "base": 4332160,
+                            "peak": 7267664,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 8727390,
+                            "base": 6594784,
+                            "peak": 9530288,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 8814860,
+                            "base": 6595656,
+                            "peak": 9531160,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 7824370,
+                            "base": 6596408,
+                            "peak": 9531912,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8670210,
+                            "base": 6596848,
+                            "peak": 9532352,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 8525940,
+                            "base": 6597600,
+                            "peak": 9533104,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 10923270,
+                            "base": 6598040,
+                            "peak": 9533544,
+                            "growth": 689936
+                        },
+                        "A": {
+                            "ns": 11438570,
+                            "base": 6598792,
+                            "peak": 9534296,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 11456740,
+                            "base": 6599232,
+                            "peak": 9534736,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 8981770,
+                            "base": 6599984,
+                            "peak": 9535488,
+                            "growth": 689936
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": 144270,
+                    "min": -990490,
+                    "max": 2474970
+                },
+                "A": {
+                    "ns": {
+                        "median": 8670210,
+                        "min": 7824370,
+                        "max": 11456740
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 8814860,
+                        "min": 8525940,
+                        "max": 10923270
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                }
+            },
+            "dense": {
+                "epoch": 6,
+                "union_fraction": 0.082763671875,
+                "validation": [
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.2222222222222222,
+                    0.5555555555555555,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                ],
+                "test": {
+                    "model_bytes": 1050342,
+                    "fragments": 3,
+                    "sgd": {
+                        "accuracy": 0.6666666666666666,
+                        "macro_f1": 0.5555555555555555,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 1,
+                                "recall": 1,
+                                "f1": 1
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0.5,
+                                "recall": 1,
+                                "f1": 0.6666666666666666
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ],
+                                [
+                                    0,
+                                    0,
+                                    1,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "baseline": {
+                        "label": "json",
+                        "accuracy": 0.3333333333333333,
+                        "macro_f1": 0.16666666666666666,
+                        "classes": [
+                            {
+                                "label": "json",
+                                "support": 1,
+                                "precision": 0.3333333333333333,
+                                "recall": 1,
+                                "f1": 0.5
+                            },
+                            {
+                                "label": "markdown",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            },
+                            {
+                                "label": "php",
+                                "support": 1,
+                                "precision": 0,
+                                "recall": 0,
+                                "f1": 0
+                            }
+                        ],
+                        "confusion": {
+                            "rows": [
+                                "json",
+                                "markdown",
+                                "php"
+                            ],
+                            "columns": [
+                                "json",
+                                "markdown",
+                                "php",
+                                "unknown"
+                            ],
+                            "counts": [
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ],
+                                [
+                                    1,
+                                    0,
+                                    0,
+                                    0
+                                ]
+                            ]
+                        }
+                    },
+                    "ns_per_fragment": 645833.3333333334
+                }
+            },
+            "AB": {
+                "samples": [
+                    {
+                        "A": {
+                            "ns": 9253220,
+                            "base": 6603216,
+                            "peak": 9538720,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 143783830,
+                            "base": 6788184,
+                            "peak": 11541040,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 143932460,
+                            "base": 6796536,
+                            "peak": 11549392,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 8151650,
+                            "base": 6613072,
+                            "peak": 9548576,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 8386210,
+                            "base": 6613512,
+                            "peak": 9549016,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 142944580,
+                            "base": 6798480,
+                            "peak": 11551336,
+                            "growth": 2507288
+                        }
+                    },
+                    {
+                        "B": {
+                            "ns": 142693860,
+                            "base": 6798920,
+                            "peak": 11551776,
+                            "growth": 2507288
+                        },
+                        "A": {
+                            "ns": 7592910,
+                            "base": 6615456,
+                            "peak": 9550960,
+                            "growth": 689936
+                        }
+                    },
+                    {
+                        "A": {
+                            "ns": 9036510,
+                            "base": 6615896,
+                            "peak": 9551400,
+                            "growth": 689936
+                        },
+                        "B": {
+                            "ns": 146156020,
+                            "base": 6800864,
+                            "peak": 11553720,
+                            "growth": 2507288
+                        }
+                    }
+                ],
+                "difference_ns": {
+                    "median": -135100950,
+                    "min": -137119510,
+                    "max": -134530610
+                },
+                "A": {
+                    "ns": {
+                        "median": 8386210,
+                        "min": 7592910,
+                        "max": 9253220
+                    },
+                    "growth": {
+                        "median": 689936,
+                        "min": 689936,
+                        "max": 689936
+                    }
+                },
+                "B": {
+                    "ns": {
+                        "median": 143783830,
+                        "min": 142693860,
+                        "max": 146156020
+                    },
+                    "growth": {
+                        "median": 2507288,
+                        "min": 2507288,
+                        "max": 2507288
+                    }
+                }
+            }
+        }
+    ]
+}

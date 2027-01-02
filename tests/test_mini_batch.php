@@ -26,10 +26,11 @@ final class RecordingAdam extends Adam
 {
     public array $updates = [];
 
-    public function update(Cell $cell, array $gradients, float $learningRate): void
+    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate,
+        int $gradientScale = 1): void
     {
-        parent::update($cell, $gradients, $learningRate);
-        $this->updates[] = [$cell->GetName(), $gradients, $cell->GetDna()];
+        parent::updateWithBias($cell, $gradients, $biasGradient, $learningRate, $gradientScale);
+        $this->updates[] = [$cell->GetName(), $gradients, $cell->GetDna(), $biasGradient, $cell->getBias()];
     }
 }
 
@@ -37,10 +38,10 @@ function miniNetwork(): Network
 {
     return new Network('mini', [
         new Layer('hidden', [
-            new Cell('a', [0.25, -0.5], new Sigmoid()),
-            new Cell('b', [-0.25, 0.75], new Sigmoid()),
+            new Cell('a', [125, -120], new Sigmoid()),
+            new Cell('b', [-112, 132], new Sigmoid()),
         ]),
-        new Layer('output', [new Cell('c', [0.4, 0.6])]),
+        new Layer('output', [new Cell('c', [4, 6])]),
     ]);
 }
 
@@ -52,7 +53,7 @@ function checkMini(bool $ok, string $message): void
 }
 
 $data = [
-    [[0, 1], [1]], [[1, 0], [0]], [[1, 1], [1]], [[0, 0], [0]], [[0.2, 0.8], [0.4]],
+    [[0, 1], [1]], [[1, 0], [0]], [[1, 1], [1]], [[0, 0], [0]], [[2, 8], [4]],
 ];
 $loss = new MeanSquaredError();
 $trainer = new CountingTrainer(miniNetwork(), $loss, 0.01);
@@ -67,7 +68,7 @@ function compareBatch(array $data, int $size, ?float $clipValue, ?float $clipNor
 {
     $loss = new MeanSquaredError();
     $actual = new RecordingAdam();
-    $trainer = new CountingTrainer(miniNetwork(), $loss, 0.01, $actual);
+    $trainer = new CountingTrainer(miniNetwork(), $loss, 1, $actual);
     $trainer->setClipValue($clipValue);
     $trainer->setClipNorm($clipNorm);
     $losses = $trainer->trainBatch($data, 2, null, $size);
@@ -89,10 +90,12 @@ function compareBatch(array $data, int $size, ?float $clipValue, ?float $clipNor
             $totals = [];
             foreach ($batch as [$input, $target]) {
                 $sum += $loss->calculate($reference->forwardPass($input), $target);
-                foreach ($reference->computeGradients($input, $target) as $l => $layer) {
+                $parameters = $reference->computeParameterGradients($input, $target);
+                foreach ($parameters['weights'] as $l => $layer) {
                     foreach ($layer as $c => $row) {
+                        $row[] = $parameters['biases'][$l][$c];
                         foreach ($row as $w => $g) {
-                            $totals[$l][$c][$w] = ($totals[$l][$c][$w] ?? 0.0) + $g;
+                            $totals[$l][$c][$w] = ($totals[$l][$c][$w] ?? 0) + $g;
                         }
                     }
                 }
@@ -100,32 +103,33 @@ function compareBatch(array $data, int $size, ?float $clipValue, ?float $clipNor
             ksort($totals);
             foreach ($totals as $l => $layer) {
                 foreach ($layer as $c => $row) {
-                    $avg = array_map(static fn($g) => $g / count($batch), $row);
+                    $avg = array_map(static fn($g) => (int) round($g / count($batch)), $row);
                     // Match the original second clipping stage after averaging.
                     if ($clipValue !== null) {
                         $avg = array_map(static fn($g) => max(-$clipValue, min($g, $clipValue)), $avg);
                     }
                     if ($clipNorm !== null) {
-                        $norm = sqrt(array_sum(array_map(static fn($g) => $g * $g, $avg)));
+                        $norm = ceil(sqrt(array_sum(array_map(static fn($g) => $g * $g, $avg))));
                         if ($norm > $clipNorm) {
                             $scale = $clipNorm / $norm;
                             $avg = array_map(static fn($g) => $g * $scale, $avg);
                         }
                     }
-                    $expected->update($network->GetLayer($l)->GetCell($c), $avg, 0.01);
+                    $db = array_pop($avg);
+                    $expected->updateWithBias($network->GetLayer($l)->GetCell($c), $avg, $db, 1);
                 }
             }
         }
-        checkMini($value === $sum / count($data), "batch=$size epoch=$epoch: loss mismatch");
+        checkMini($value === (int) round($sum / count($data)), "batch=$size epoch=$epoch: loss mismatch");
     }
     checkMini($actual->updates === $expected->updates, "batch=$size value=$clipValue norm=$clipNorm: gradients or weights changed");
 }
 
 foreach ([1, 2, 3, 5, 8] as $size) {
     compareBatch($data, $size, null, null);
-    compareBatch($data, $size, 0.08, null);
-    compareBatch($data, $size, null, 0.05);
-    compareBatch($data, $size, 0.08, 0.05);
+    compareBatch($data, $size, 8, null);
+    compareBatch($data, $size, null, 5);
+    compareBatch($data, $size, 8, 5);
 }
 
 // Rows have lengths 3 and 2. A retained optimizer argument must not be
@@ -138,8 +142,8 @@ $optimizer = new RecordingAdam();
 $trainer = new CountingTrainer($network, $loss, 0.01, $optimizer);
 $trainer->trainBatch([[[1, 1, 1], [2]], [[2, 1, 0], [2]], [[0, 0, 0], [0]]], 1, null, 2);
 checkMini(array_column($optimizer->updates, 1) === [
-    [5.0, 3.0, 1.0], [10.0, 6.0, 2.0], [5.0, 3.0],
-    [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0],
+    [5, 3, 1], [10, 6, 2], [5, 3],
+    [0, 0, 0], [0, 0, 0], [0, 0],
 ], 'Averaging mixed row lengths or reusing the buffer changed recorded gradients');
 
 // Batch boundaries must depend on insertion order, not on the external keys.
@@ -153,7 +157,7 @@ foreach ([1 => 5, 2 => 3, 3 => 2, 5 => 1, 8 => 1] as $size => $updates) {
     foreach ($datasets as $examples) {
         $optimizer = new RecordingAdam();
         $trainer = new CountingTrainer(miniNetwork(), $loss, 0.01, $optimizer);
-        $losses = $trainer->trainBatch($examples, 3, 1.0, $size);
+        $losses = $trainer->trainBatch($examples, 3, 65025, $size);
         checkMini(count($losses) === 1 && $trainer->getCurrentEpoch() === 0, "batch=$size: early stopping");
         checkMini($trainer->inputs === array_column($data, 0), "batch=$size: input order");
         checkMini(count($optimizer->updates) === 3 * $updates, "batch=$size: wrong number of updates");

@@ -25,31 +25,32 @@ pipeline {
         }
         stage('Test') {
             steps {
-                dir('tests') {
-                    sh 'php test_cell.php'
-                    sh 'php test_layer.php'
-                    sh 'php test_exceptions.php'
-                    sh 'php test_benchmarks.php'
-                    sh 'php test_mini_batch.php'
-                    sh 'php test_layer_validation.php'
-                    sh 'php test_cow_updates.php'
-                    sh 'php test_forward_cache.php'
-                    sh 'php test_adam_updates.php'
-                    sh 'php test_serialization.php'
-                    sh 'php test_parameter_gradients.php'
-                    sh 'php test_cached_derivatives.php'
-                    sh 'php test_bias.php'
-                    sh 'php test_sparse_input.php'
-                    sh 'php test_text_encoder.php'
-                    sh 'php test_example_models.php'
-                    sh 'php ../examples/image_compression/test.php --full'
-                }
+                sh '''
+                    set -eu
+                    php -r 'exit(PHP_VERSION_ID >= 80300 && extension_loaded("gd") ? 0 : 1);'
+                    log=$(mktemp)
+                    trap 'rm -f "$log"' EXIT
+                    for test in tests/test_*.php; do
+                        echo "$test"
+                        php -d error_reporting=-1 "$test" >"$log" 2>&1 || { cat "$log"; exit 1; }
+                        cat "$log"
+                        if grep -Eiq 'Fatal error:|Warning:|Deprecated:|Notice:|\\[WARN\\]|\\bFAIL\\b|❌|ERROR:|failed( assertions)?:[[:space:]]*[1-9]|V2: not_run' "$log"; then
+                            exit 1
+                        fi
+                    done
+                    php tests/sample.php
+                    php examples/code_language_detection/test.php
+                    php examples/image_compression/test.php --full
+                '''
             }
         }
         stage('Train') {
             steps {
+                sh 'php examples/digit_recognition/train_digits.php'
+                sh 'php examples/digit_recognition/recognize_digit.php'
                 dir('examples/letter_recognition') {
                     sh 'php letter_recognition.php'
+                    sh 'php check_accuracy.php'
                 }
             }
         }

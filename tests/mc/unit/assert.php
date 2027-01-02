@@ -51,9 +51,9 @@ class Assert {
 
     public static function IsNull($param): bool {
         return Assert::True(
-            $param == null, 
+            $param === null,
             "PASS", 
-            "FAIL, '" . Assert::dump($param) . "' != null");
+            "FAIL, " . var_export($param, true) . " !== null");
     }
     public static function IsEmpty($param): bool {
         return Assert::True(
