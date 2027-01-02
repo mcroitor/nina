@@ -95,6 +95,14 @@ foreach ([new SGD(0.5, true), new RMSprop(0.9, 1e-8, 0.5), new Adam()] as $opt) 
     $opt->updateWithBias($cell, [0], 0, 1);
     biasCheck($before === $cell->getBias() && $cell->GetDna()[0] !== $before, 'Regularization');
 }
+$incomplete = new class extends mc\nina\optimizer\AbstractOptimizer {
+    public function getName(): string { return 'weight_only'; }
+    public function reset(): void {}
+    public function update(Cell $cell, array $gradients, float $learningRate): void
+    {
+        throw new LogicException('A weight-only optimizer cannot train bias');
+    }
+};
 $unsafe = new class extends Adam {
     public function update(Cell $cell, array $gradients, float $learningRate): void {}
 };
@@ -102,8 +110,18 @@ $net = new Network('n', [new Layer('l', [new Cell('C', [1]), new Cell('C', [2], 
 $t = new BackpropagationTrainer($net, new MeanSquaredError(), 0.1, $unsafe);
 $g = $t->computeParameterGradients([1], [0, 0]);
 biasCheck($g['biases'] === [[1, 3]], 'Every cell has a bias gradient');
-biasReject(fn() => $t->trainSingle([1], [0, 0]));
-biasReject(fn() => $t->trainBatch([[[1], [0, 0]]], 1, null, 2));
+foreach ([$incomplete, $unsafe] as $optimizer) {
+    $t->setOptimizer($optimizer);
+    foreach ([fn() => $t->trainSingle([1], [0, 0]), fn() => $t->trainBatch([[[1], [0, 0]]], 1, null, 2)] as $train) {
+        try {
+            $train();
+            throw new RuntimeException('Incompatible optimizer accepted');
+        } catch (mc\nina\exception\NetworkException $error) {
+            biasCheck($error->getCode() === 1003 && str_contains($error->getMessage(), 'updateWithBias'),
+                'Optimizer configuration reported as a data failure');
+        }
+    }
+}
 biasCheck($net->Calculate([1]) === [1, 3], 'Partial update');
 $virtual = new class('virtual', [new Cell('stored', [1])]) extends Layer {
     public Cell $actual;

@@ -2,14 +2,20 @@
 
 `BackpropagationTrainer` updates the supplied network in place. Use a rate
 in `(0, 1]`. The defaults are SGD and a constant schedule. `Network::Create()`
-starts with zero weights; ReLU's slope is zero at zero. Set weights explicitly
-or use `initializeWeights()` before training. It also zeros all biases.
+starts ReLU networks with identity hidden layers and zero output weights.
+`initializeWeights()` replaces the weights and zeros all biases.
+ReLU uses the inward slope 1 at both zero and 255. For large inputs, adjust the
+weights or use a suitable `shift` on each cell.
 
 ## Loss functions
 
 For prediction `p`, target `t` and output count `n`, MSE returns
 `round(sum((p − t)²) / n)`. Losses and epoch averages retain the full
-range 0…65025. The derivative is `round(2 × (p − t) / n)`.
+range 0…65025. The derivative is `2 × (p − t) / n`. `derivative()` returns
+integer numerators: `p − t` for even `n`, `2 × (p − t)` for odd `n`.
+The common denominator is `MeanSquaredError::derivativeScale($n)` (`n/2`
+or `n`, respectively). For 1000 outputs and an error of 100, the optimizer
+receives 100 with denominator 500 and can accumulate the 0.2 step at rate 1.
 
 ```php
 <?php
@@ -36,12 +42,27 @@ With built-in CrossEntropy and an all-Softmax output the trainer instead
 uses `p − round(255 × t / s)` directly as the output delta.
 Zero target mass yields zero loss and gradient. See the [example](api.md#multiclass-training-and-bias).
 
+### Custom losses and decorators
+
+Forward `LossFunction::getInfo()` when wrapping an unchanged loss. The trainer
+reads `derivative_scale` (a positive integer or a function of output width,
+default 1) once at construction. Without `gradient_gain` it retains the scale
+through backpropagation, clipping and averaging. With `gradient_gain` it
+multiplies by that gain and divides by the scale after applying the output
+activation. CrossEntropy uses 65536 and 255, respectively. Its optional
+`softmax_gradient` callable returns logit gradients directly for all-Softmax
+outputs. Remove that entry if you change the derivative in a decorator.
+
 ## Gradients and updates
 
 The training pass caches sums and activations. For a manual update pass the
 unchanged result of `forwardPass()` to `backwardPass()`. A fresh pass is
 required after an update. `computeParameterGradients()` computes gradients
-without updating parameters. The weight gradient is `round(delta × input / 2^shift)`;
+without updating parameters. For all gradient APIs, divide the reported
+integers by `getGradientScale()` for interpretation. Pass the integers and
+that denominator to `updateWithBias()` for manual updates. Built-in optimizers
+account for the denominator before computing moments and regularization.
+The weight gradient is `round(delta × input / 2^shift)`;
 the bias gradient is `delta`. Hidden layers propagate `round(weight × delta / 2^shift)`
 per edge. Sigmoid and Tanh slopes use 16 fractional bits internally. The grouped
 Softmax Jacobian product rounds after summing cross terms.

@@ -87,13 +87,11 @@ class RMSprop extends AbstractOptimizer implements CheckpointableOptimizer
         return $this->momentum;
     }
 
-    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state, int $scale): array
     {
         $deltas = [];
         foreach ($gradients as $i => $g) {
-            if ($regularize && $i !== $biasIndex) {
-                $g /= \mc\FIXED_ONE;
-            }
+            $g /= $regularize && $i !== $biasIndex ? \mc\FIXED_ONE : $scale;
             $v = $state['v'][$i] = $this->alpha * ($state['v'][$i] ?? 0.0) + (1.0 - $this->alpha) * ($g * $g);
             $step = $g / (sqrt($v) + $this->epsilon);
             if ($this->momentum > 0.0) {

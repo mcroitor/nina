@@ -5,8 +5,7 @@ namespace mc\nina\exception;
 /**
  * Exception for mathematical computation errors
  * 
- * Thrown when there are issues with mathematical operations,
- * matrix calculations, or numerical computation problems.
+ * Thrown for invalid mathematical operations or numerical results.
  */
 class ComputationException extends NinaException
 {
@@ -45,24 +44,6 @@ class ComputationException extends NinaException
             5002,
             null,
             ['context' => $context]
-        );
-    }
-
-    /**
-     * Create exception for matrix operation errors
-     */
-    public static function matrixError(string $operation, array $dimensions, string $reason = ''): self
-    {
-        $message = "Matrix operation '{$operation}' error with dimensions " . json_encode($dimensions);
-        if ($reason) {
-            $message .= ": {$reason}";
-        }
-        
-        return new self(
-            $message,
-            5003,
-            null,
-            ['operation' => $operation, 'dimensions' => $dimensions]
         );
     }
 

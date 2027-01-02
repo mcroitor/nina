@@ -44,7 +44,7 @@ use mc\nina\loss\MeanSquaredError;
 use mc\nina\initializer\RandomUniformInitializer;
 
 $network = Network::Create('demo', 1, 4);
-$network->initializeWeights(new RandomUniformInitializer(1, 3));
+$network->initializeWeights(new RandomUniformInitializer());
 $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5);
 $input = [1, 0, 0, 0];
 $target = [20, 40, 60, 80];
@@ -53,8 +53,11 @@ $after = $trainer->getLossFunction()->calculate($network->Calculate($input), $ta
 echo "MSE: $before -> $after\n";
 ```
 
-The first step reduces MSE for every initialization in this range. With unscaled
-ReLU layers, large positive sums saturate at 255 and block the gradient.
+The default uniform range is 1…3. The first step reduces MSE for every
+initialization in this range. `Network::Create()` also works without the
+initializer: hidden ReLU layers start as identities and the output starts
+at zero. ReLU uses slope 1 at zero. For larger inputs choose `shift` and
+weights to keep sums in range. ReLU blocks gradients outside 0…255.
 Choose the weight range and `shift` for the input magnitude and layer width.
 
 ---

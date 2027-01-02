@@ -103,7 +103,7 @@ foreach ([false, true] as $sparse) {
     try {
         $sparse ? $t->trainSparseSingle(new SparseVector(3, [1 => 2]), [30]) : $t->trainSingle([0, 2, 0], [30]);
         throw new LogicException('Expected write failure');
-    } catch (RuntimeException|TrainingException $e) {
+    } catch (RuntimeException|NetworkException $e) {
         transactionCheck(str_contains($e->getMessage(), 'simulated failure'), $e->getMessage());
     }
     transactionCheck($before === $net->Json() && !$t->getLossHistory(), 'Incomplete rollback after bias write');

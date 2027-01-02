@@ -87,7 +87,7 @@ class Adam extends AbstractOptimizer implements CheckpointableOptimizer
         return $this->epsilon;
     }
 
-    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state, int $scale): array
     {
         $t = $state['t'] = ($state['t'] ?? 0) + 1;
         $beta1 = $this->beta1;
@@ -107,9 +107,8 @@ class Adam extends AbstractOptimizer implements CheckpointableOptimizer
                     $biasCorrection1 = 1.0 - pow($beta1, $biasTime);
                     $biasCorrection2 = 1.0 - pow($beta2, $biasTime);
                 }
-            } elseif ($regularize) {
-                $g /= \mc\FIXED_ONE;
             }
+            $g /= $regularize && $i !== $biasIndex ? \mc\FIXED_ONE : $scale;
             $m = $state['m'][$i] = $beta1 * ($state['m'][$i] ?? 0.0) + $oneMinusBeta1 * $g;
             $v = $state['v'][$i] = $beta2 * ($state['v'][$i] ?? 0.0) + $oneMinusBeta2 * ($g * $g);
             $deltas[] = -$rate * ($m / $biasCorrection1) / (sqrt($v / $biasCorrection2) + $epsilon);

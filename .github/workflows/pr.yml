@@ -29,7 +29,10 @@ jobs:
           find src tests benchmarks tools examples -name '*.php' ! -path '*/fixtures/*' -print0 | xargs -0 -n1 php -l
           php demo_backpropagation.php
           php tests/sample.php
+          php examples/digit_recognition/train_digits.php
+          php examples/digit_recognition/recognize_digit.php
           php examples/letter_recognition/letter_recognition.php
+          php examples/letter_recognition/check_accuracy.php
           php examples/image_compression/test.php --full
           php examples/code_language_detection/test.php
           # Includes Softmax, cached derivatives, bias and serialization. Long D3/F4 runs stay separate.

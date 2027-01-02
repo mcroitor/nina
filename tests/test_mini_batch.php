@@ -26,9 +26,10 @@ final class RecordingAdam extends Adam
 {
     public array $updates = [];
 
-    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void
+    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate,
+        int $gradientScale = 1): void
     {
-        parent::updateWithBias($cell, $gradients, $biasGradient, $learningRate);
+        parent::updateWithBias($cell, $gradients, $biasGradient, $learningRate, $gradientScale);
         $this->updates[] = [$cell->GetName(), $gradients, $cell->GetDna(), $biasGradient, $cell->getBias()];
     }
 }

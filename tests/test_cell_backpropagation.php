@@ -118,8 +118,10 @@ function test_cell_activation_derivative(): bool {
     $result = Assert::Equal(1.0, $relu_derivative) && $result;
     
     $relu_cell->ForwardPass([0]);
-    $relu_derivative_negative = $relu_cell->getActivationDerivative();
-    $result = Assert::Equal(0.0, $relu_derivative_negative) && $result;
+    $result = Assert::Equal(1, $relu_cell->getActivationDerivative()) && $result;
+    $negative = Cell::fromSignedWeights('negative', [-1], new ReLU());
+    $negative->ForwardPass([1]);
+    $result = Assert::Equal(0, $negative->getActivationDerivative()) && $result;
     
     return $result;
 }

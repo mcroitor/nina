@@ -32,6 +32,10 @@ The final two steps demonstrate saturation at both boundaries.
 
 ## Model files
 
+`php examples/quickstart_example.php` trains XOR and writes
+`examples/models/demo_model.nina`. The bundled `examples/demo_model.nina`
+remains unchanged.
+
 `Network::Load($net->Json())` copies the parameters through JSON.
 `mc\nina\serialization\BinaryModelSerializer` writes NINA 2.1 for unsigned
 networks and 2.2 if any cell uses `signed: true`. Retrain
@@ -41,8 +45,8 @@ See [model serialization](docs/api.md#model-serialization).
 ## Troubleshooting
 
 - If weights stay unchanged, inspect `computeParameterGradients()` and the
-  learning rate. Optimizers accumulate corrections in units of 1/65536. Zero-initialized
-  ReLU cells have derivative zero at zero.
+  learning rate. Optimizers accumulate corrections in units of 1/65536.
+  ReLU has slope 1 at zero and 255, and slope 0 outside the byte range.
 - Match the target width to the last layer. Use whole numbers from 0 to 255.
 - Check `php -v` and the current working directory if the autoloader fails.
 

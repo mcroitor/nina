@@ -49,19 +49,6 @@ class LayerException extends NinaException
     }
 
     /**
-     * Create exception for invalid layer connection
-     */
-    public static function invalidConnection(string $fromLayer, string $toLayer, string $reason): self
-    {
-        return new self(
-            "Invalid layer connection from '{$fromLayer}' to '{$toLayer}': {$reason}",
-            2003,
-            null,
-            ['from' => $fromLayer, 'to' => $toLayer]
-        );
-    }
-
-    /**
      * Create exception for layer operation errors
      */
     public static function operationError(string $operation, string $reason): self

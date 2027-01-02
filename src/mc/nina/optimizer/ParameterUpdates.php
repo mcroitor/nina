@@ -37,27 +37,31 @@ trait ParameterUpdates
         $this->stepParameters($cell, $gradients, null, $learningRate);
     }
 
-    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void
+    public function updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate,
+        int $gradientScale = 1): void
     {
-        $this->stepParameters($cell, $gradients, $biasGradient, $learningRate);
+        $this->stepParameters($cell, $gradients, $biasGradient, $learningRate, $gradientScale);
     }
 
-    private function stepParameters(Cell $cell, array $gradients, ?int $biasGradient, float $rate): void
+    private function stepParameters(Cell $cell, array $gradients, ?int $biasGradient, float $rate, int $scale = 1): void
     {
+        if ($scale < 1) {
+            throw ValidationException::invalidValue('gradientScale', $scale, 'positive integer');
+        }
         $regularize = $this->weightDecay > 0 || $this->l1 > 0;
-        $prepared = $this->prepareGradients($cell, $gradients, $rate, $regularize);
+        $prepared = $this->prepareGradients($cell, $gradients, $rate, $regularize, $scale);
         $biasIndex = count($prepared);
         if ($biasGradient !== null) {
             $prepared[] = $biasGradient;
         }
         // Only publish a new row once the entire update succeeds. Never modify a WeakMap row by reference.
         $state = $this->states[$cell] ?? [];
-        $deltas = $this->calculateDeltas($prepared, $rate, $biasIndex, $regularize, $state);
+        $deltas = $this->calculateDeltas($prepared, $rate, $biasIndex, $regularize, $state, $scale);
         $this->commitDeltas($cell, $deltas, $state);
     }
 
     /** Decode the entire row before advancing any optimizer state. */
-    private function prepareGradients(Cell $cell, array $gradients, float $learningRate, bool $regularize): array
+    private function prepareGradients(Cell $cell, array $gradients, float $learningRate, bool $regularize, int $scale): array
     {
         $this->validateLearningRate($learningRate);
         $dna = $cell->GetDna();
@@ -75,7 +79,7 @@ trait ParameterUpdates
             }
             // Unary plus converts numeric strings while preserving integer precision.
             $g = \mc\gradient(+$gradient);
-            $prepared[] = $regularize ? $this->applyRegularization($g, $dna[$i] - $zero) : $g;
+            $prepared[] = $regularize ? $this->applyRegularization($g, $dna[$i] - $zero, $scale) : $g;
         }
         return $prepared;
     }

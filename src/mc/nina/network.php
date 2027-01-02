@@ -75,8 +75,8 @@ class Network {
     }
 
     /**
-     * Create uniform, fully connected layers with zero weights and biases. ReLU is the default.
-     * Call initializeWeights() before training if you need random weights.
+     * ReLU hidden layers start as identities so the zero-initialized output
+     * can learn directly from the inputs. All biases start at zero.
      *
      * @throws ValidationException For an empty name.
      * @throws NetworkException For nonpositive dimensions.
@@ -91,8 +91,17 @@ class Network {
         }
 
         $layers = [];
+        $relu = $activationFunction === null || $activationFunction::class === activation\ReLU::class;
         for ($i = 0; $i < $nrLayers; $i++) {
-            $layers[] = Layer::Create($layerSize, $activationFunction);
+            $layer = Layer::Create($layerSize, $activationFunction);
+            if ($relu && $i < $nrLayers - 1) {
+                foreach ($layer->cellsInOrder() as $j => $cell) {
+                    $weights = array_fill(0, $layerSize, 0);
+                    $weights[$j] = 1;
+                    $cell->setDna($weights);
+                }
+            }
+            $layers[] = $layer;
         }
         return new Network($name, $layers);
     }

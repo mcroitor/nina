@@ -22,7 +22,9 @@ echo json_encode($net->Calculate([2, 3, 4])), PHP_EOL;
 [9]
 ```
 
-`Network::Create()` constructs square layers with zero weights. Use explicit
+`Network::Create()` constructs square layers. Hidden ReLU layers start as
+identity matrices. Output weights, other activations' weights and all biases
+start at zero. Use explicit
 constructors for different widths. Prediction and training require an exact
 first-layer width and whole input values in 0…255. The network constructor checks
 that the first layer has a common input width and that every later cell has

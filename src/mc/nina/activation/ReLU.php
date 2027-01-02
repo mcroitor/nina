@@ -13,7 +13,8 @@ class ReLU implements ActivationFunction
 
     public function derivative(int $x): int
     {
-        return (int) ($x > 0 && $x <= \mc\MAX_WEIGHT);
+        // Use the inward one-sided slope at both endpoints of the byte interval.
+        return (int) ($x >= 0 && $x <= \mc\MAX_WEIGHT);
     }
 
     public function getName(): string

@@ -353,6 +353,9 @@ class Cell
                     "Failed forward pass for cell {$index} in layer {$layerIndex}: " . $e->getMessage()
                 );
             }
+            if ($e instanceof ValidationException && $cell::class === self::class && $size !== count($cell->dna)) {
+                throw LayerException::dimensionMismatch($cell->GetSize(), $size, "cell $index of layer '$layerName'");
+            }
             throw LayerException::operationError(
                 'calculate',
                 "Failed to calculate cell {$index} in layer '{$layerName}': " . $e->getMessage()

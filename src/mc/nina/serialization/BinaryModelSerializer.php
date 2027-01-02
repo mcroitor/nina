@@ -124,13 +124,16 @@ final class BinaryModelSerializer
     private function readFile(string $path, bool $digest): array
     {
         if (str_contains($path, '://') || !is_file($path) || !($stream = @fopen($path, 'rb'))) {
-            throw new SerializationException('Cannot open model');
+            throw SerializationException::fileError('read', $path, 'Cannot open model');
         }
         try {
             $size = fstat($stream)['size'] ?? -1;
             $s = new BinaryStream($stream, $size, $digest);
             $s->require($size >= 16 && $size <= $this->maxBytes, 'file size');
             $header = $s->read(8);
+            if (str_starts_with($header, 'NINA') && (ord($header[4]) !== 2 || !in_array(ord($header[5]), [1, 2], true))) {
+                throw SerializationException::versionMismatch(ord($header[4]) . '.' . ord($header[5]), '2.1 or 2.2');
+            }
             $s->require($header === self::BYTE_HEADER || $header === self::SIGNED_HEADER, 'expected NINA 2.1 or 2.2');
             $hasSigned = false;
             $n = $s->u32();

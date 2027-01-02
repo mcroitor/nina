@@ -65,13 +65,11 @@ class SGD extends AbstractOptimizer implements CheckpointableOptimizer
         $this->nesterov = $nesterov;
     }
 
-    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state): array
+    private function calculateDeltas(array $gradients, float $rate, int $biasIndex, bool $regularize, array &$state, int $scale): array
     {
         $deltas = [];
         foreach ($gradients as $i => $g) {
-            if ($regularize && $i !== $biasIndex) {
-                $g /= \mc\FIXED_ONE;
-            }
+            $g /= $regularize && $i !== $biasIndex ? \mc\FIXED_ONE : $scale;
             if ($this->momentum > 0.0) {
                 $v = $this->momentum * ($state['velocity'][$i] ?? 0.0) + $g;
                 $state['velocity'][$i] = $v;
@@ -86,17 +84,20 @@ class SGD extends AbstractOptimizer implements CheckpointableOptimizer
     }
 
     /** @internal Plain SGD only; sparse training validates the optimizer configuration. */
-    public function updateSparse(Cell $cell, array $row, int $db, float $rate): void
+    public function updateSparse(Cell $cell, array $row, int $db, float $rate, int $gradientScale = 1): void
     {
         $this->validateLearningRate($rate);
+        if ($gradientScale < 1) {
+            throw ValidationException::invalidValue('gradientScale', $gradientScale, 'positive integer');
+        }
         $steps = [];
         foreach ($row as $i => $g) {
             if (!is_int($i) || $i < 0 || $i >= $cell->GetSize() || !is_int($g)) {
                 throw new \InvalidArgumentException('Invalid sparse gradient');
             }
-            $steps[$i] = -$rate * $g;
+            $steps[$i] = -$rate * ($g / $gradientScale);
         }
-        $steps[$cell->GetSize()] = -$rate * $db;
+        $steps[$cell->GetSize()] = -$rate * ($db / $gradientScale);
         $this->commitDeltas($cell, $steps, $this->states[$cell] ?? [], true);
     }
 }

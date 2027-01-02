@@ -46,8 +46,11 @@ pipeline {
         }
         stage('Train') {
             steps {
+                sh 'php examples/digit_recognition/train_digits.php'
+                sh 'php examples/digit_recognition/recognize_digit.php'
                 dir('examples/letter_recognition') {
                     sh 'php letter_recognition.php'
+                    sh 'php check_accuracy.php'
                 }
             }
         }

@@ -83,6 +83,10 @@ class CrossEntropy implements LossFunction
             'name' => 'Cross-Entropy',
             'abbreviation' => 'CE',
             'range' => [0, MAX_WEIGHT],
+            'derivative_scale' => \mc\FIXED_ONE,
+            'gradient_gain' => MAX_WEIGHT,
+            // Subclasses may override derivative() and must opt in to fusion themselves.
+            'softmax_gradient' => static::class === self::class ? $this->logitGradient(...) : null,
             'formula' => 'weighted mean of round(-16 * ln(max(p, 1) / 255))',
             'derivative_formula' => 'round(-65536 * 16 * target / (max(1, sum(target)) * max(p, 1)))',
         ];

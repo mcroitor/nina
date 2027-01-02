@@ -16,7 +16,7 @@ foreach ([new ReLU(), new Sigmoid(), new Tanh(), new Softmax()] as $activation) 
         $s = 1 / (1 + exp(-$z));
         $t = tanh($z);
         [$y, $slope] = match ($activation::class) {
-            ReLU::class => [$x, (int) ($x > 0)],
+            ReLU::class => [$x, 1],
             Sigmoid::class => [255 * $s, 255 * $s * (1 - $s) / 16],
             Tanh::class => [255 * ($t + 1) / 2, 255 * (1 - $t * $t) / 32],
             Softmax::class => [255, 0],
@@ -31,6 +31,12 @@ foreach ([new ReLU(), new Sigmoid(), new Tanh(), new Softmax()] as $activation) 
     }
 }
 
+$relu = new ReLU();
+foreach ([-1 => 0, 0 => 1, 255 => 1, 256 => 0] as $x => $slope) {
+    if ($relu->derivative($x) !== $slope) {
+        throw new RuntimeException("Wrong ReLU slope at $x");
+    }
+}
 $softmax = new Softmax();
 if ($softmax->activateVector([0, 0]) !== [128, 127]
     || $softmax->derivativeVector([0, 0]) !== [[4, -4], [-4, 4]]

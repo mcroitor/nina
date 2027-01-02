@@ -20,7 +20,7 @@ const LOGIT_SCALE = 16;
 function wide_int(int|float $value): int
 {
     if (!is_int($value)) {
-        throw nina\exception\ComputationException::invalidNumericalValue($value, 'integer overflow');
+        throw nina\exception\ComputationException::numericalOverflow('integer arithmetic', $value);
     }
     return $value;
 }
@@ -72,6 +72,12 @@ function adjust_weight(int $weight, int|float $delta): int
 /** Nearest integer, ties away from zero. Denominator must be positive. */
 function rounded_div(int $value, int $denominator): int
 {
+    if ($denominator === 0) {
+        throw nina\exception\ComputationException::divisionByZero('rounded_div');
+    }
+    if ($denominator < 0) {
+        throw nina\exception\ComputationException::domainError('rounded_div', $denominator, 'expected a positive denominator');
+    }
     $q = intdiv($value, $denominator);
     $r = $value % $denominator;
     return abs($r) >= $denominator - abs($r) ? $q + ($value <=> 0) : $q;

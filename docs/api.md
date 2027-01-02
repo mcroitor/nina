@@ -40,7 +40,11 @@ layer with zero weights and zero biases.
 
 `new Network($name, $layers)` accepts ordered layers. Match every subsequent
 cell's input width to the previous layer's output count. `Network::Create`
-builds equal-width square layers. `initializeWeights()` replaces DNA and
+builds equal-width square layers. Hidden ReLU layers start as identities.
+The output layer and other activations start with zero weights.
+`RandomUniformInitializer()` defaults to effective weights 1…3. Explicit
+bounds refer to stored bytes, including for signed cells.
+`initializeWeights()` replaces DNA and
 resets biases to zero. `Calculate()` requires an exact-width list of bytes.
 `GetLayerSize()` counts first-layer cells;
 `GetLayer(0)->GetCell(0)->GetSize()` gives the input width.
@@ -96,12 +100,17 @@ Both batch methods validate every input and target before the first update.
 Dense inputs must be exact-width lists of whole numbers from 0 to 255.
 Scheduled rates must stay in `(0, 1]`. Both clipping limits accept `null` or
 a finite value of at least 1. `CrossEntropy::derivative()` returns Q16 integers.
+MSE returns integer numerators with denominator `MeanSquaredError::derivativeScale($n)`.
+Decorators should forward [gradient metadata](backpropagation.md#custom-losses-and-decorators).
 `targetLoss` must be `null` or a finite, non-negative number.
 `trainSingle()` returns the loss before the update. `trainBatch()` accepts
 `[input, target]` pairs and returns rounded epoch means. Only single-example
 updates append to `getLossHistory()`. A partial batch uses its actual size.
 
 `computeGradients()` returns weight gradients by layer, cell and input index.
+All parameter gradients use `getGradientScale()` as their common denominator.
+Custom optimizers must accept `int $gradientScale = 1` as the fifth argument
+of `updateWithBias()` and divide both weight and bias gradients by it.
 `computeParameterGradients()` returns `weights` and `biases` for every cell.
 Neither method updates parameters. The optimizer
 uses signed integer gradients and fixed-point residuals. Clipping applies per cell to weights and
@@ -216,7 +225,7 @@ Six standalone `mc` helpers were removed. For single bytes, replace
 the byte scale. To retain the old normalized scale, use `ord($c) / 255` and
 `chr((int) (max(0, min(1, $x)) * 255))`. Replace `limit()` with
 `max($min, min($max, $x))` for ordered bounds and `array_random($size)`
-with `(new mc\nina\initializer\RandomUniformInitializer())->initialize($size)`
+with `(new mc\nina\initializer\RandomUniformInitializer(0, 255))->initialize($size)`
 for positive sizes. Move `print_array()` and `manhattan_distance()` into
 application code if you need console formatting or L1 distance.
 

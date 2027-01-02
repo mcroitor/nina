@@ -11,7 +11,7 @@ PHP 8.3 или новее. Начните с [примера обучения](.
 шкалу 0…1, используйте `ord($c) / 255` и `chr((int) (max(0, min(1, $x)) * 255))`.
 При `$min <= $max` замените `limit()` на `max($min, min($max, $x))`.
 Для положительного размера вместо `array_random($size)` вызовите
-`(new mc\nina\initializer\RandomUniformInitializer())->initialize($size)`.
+`(new mc\nina\initializer\RandomUniformInitializer(0, 255))->initialize($size)`.
 Если нужны `print_array()` и `manhattan_distance()`, перенесите вывод массива
 и расчёт манхэттенского расстояния в приложение.
 
@@ -46,8 +46,11 @@ Network::calculateSparse(SparseVector $input): array
 ```
 
 `Cell` по умолчанию использует ReLU. У каждого нейрона есть обучаемое
-смещение, по умолчанию `0`. `null` недопустим. Фабрики `Layer` и `Network`
-создают нулевые веса и смещения. `initializeWeights()` заменяет веса
+смещение, по умолчанию `0`. `null` недопустим. `Layer::Create()` создаёт
+нулевые веса. В `Network::Create()` скрытые слои ReLU повторяют свои входы.
+Веса выходного слоя и других активаций нулевые.
+`RandomUniformInitializer()` выбирает эффективные веса 1…3; явно заданные
+границы относятся к хранимым байтам. `initializeWeights()` заменяет веса
 и обнуляет смещения. Инициализаторы возвращают хранимые байты.
 Для знаковых клеток можно реализовать `initializer\SignedInitializer`.
 Встроенные He и Xavier вызывают `initialize()` и при знаковой инициализации,
@@ -75,11 +78,14 @@ activation\Softmax::activateVector(array $vector): array
 activation\Softmax::derivativeVector(array $vector): array
 loss\LossFunction::calculate(array $predicted, array $target): int
 loss\LossFunction::derivative(array $predicted, array $target): array
+loss\LossFunction::getInfo(): array
+loss\MeanSquaredError::derivativeScale(int $width): int
 BackpropagationTrainer::__construct(Network $network, LossFunction $lossFunction, float $learningRate, ?Optimizer $optimizer = null, ?LearningRateSchedule $lrSchedule = null)
 BackpropagationTrainer::forwardPass(array $input): array
 BackpropagationTrainer::lossFromLastForward(array $expected): int
 BackpropagationTrainer::backwardPass(array $predicted, array $expected): void
 BackpropagationTrainer::computeGradients(array $input, array $expected): array
+BackpropagationTrainer::getGradientScale(): int
 BackpropagationTrainer::setLearningRate(float $learningRate): void
 BackpropagationTrainer::setClipValue(?float $clipValue): void
 BackpropagationTrainer::setClipNorm(?float $clipNorm): void
@@ -90,7 +96,7 @@ BackpropagationTrainer::computeParameterGradients(array $input, array $expected)
 BackpropagationTrainer::computeSparseParameterGradients(SparseVector $input, array $expected): array
 BackpropagationTrainer::trainSparseSingle(SparseVector $input, array $expected): int
 BackpropagationTrainer::trainSparseBatch(array $trainingData, int $epochs, ?float $targetLoss = null, int $batchSize = 1): array
-optimizer\BiasAwareOptimizer::updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate): void
+optimizer\BiasAwareOptimizer::updateWithBias(Cell $cell, array $gradients, int $biasGradient, float $learningRate, int $gradientScale = 1): void
 optimizer\CheckpointableOptimizer::optimizerRollback(): Closure
 initializer\SignedInitializer::initializeSigned(int $size, int $fanIn, int $fanOut): array
 Trainer::__construct(Network $network, int $pull, int|float $mutationRate = 10)
@@ -119,6 +125,10 @@ MSE и CrossEntropy приведены в [описании арифметики
 
 `computeParameterGradients()` возвращает `weights[слой][нейрон][вход]`
 и `biases[слой][нейрон]`. У каждого нейрона есть градиент смещения.
+Общий знаменатель всех градиентов параметров — `getGradientScale()`.
+При ручном обновлении передайте его пятым аргументом в `updateWithBias()`.
+Декоратор функции потерь должен передавать метаданные `getInfo()` вместе
+с `derivative()`, включая масштаб и обработчик Softmax.
 Параметры и состояние оптимизатора при расчёте градиентов сохраняются.
 
 При ошибке применения шага тренер восстанавливает веса и смещения

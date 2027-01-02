@@ -4,11 +4,18 @@
 
 ```sh
 php examples/letter_recognition/train_letters.php
-php examples/letter_recognition/test_letter_recognition.php examples/letter_recognition/a_recognition_model.nina examples/letter_recognition/pattern_a.txt
+php examples/letter_recognition/test_letter_recognition.php examples/letter_recognition/models/seed97/a_recognition_model.nina examples/letter_recognition/pattern_a.txt
 ```
 
-Перцептрон `64 → 2 Softmax` учится с нуля на четырёх шаблонах. Второй выход
-соответствует A. Далее описаны отдельные эксперименты с одним выходом Sigmoid.
+Перцептрон `64 → 2 Softmax` учится с нуля. Второй выход соответствует A.
+Результат сохраняется в `output.model_directory` из `config.json`.
+Комплектная `examples/letter_recognition/a_recognition_model.nina` остаётся
+без изменений. Далее описаны отдельные эксперименты с одним выходом Sigmoid.
+
+После `php examples/letter_recognition/letter_recognition.php` запустите
+`php examples/letter_recognition/check_accuracy.php`. Проверка загружает
+сохранённую GA-модель, заново создаёт обучающие примеры с seed 97 и завершает
+процесс с кодом 1 при точности ниже `genetic.target_fitness`.
 
 
 ## 📋 Обзор

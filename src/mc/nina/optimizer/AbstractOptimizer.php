@@ -56,10 +56,11 @@ abstract class AbstractOptimizer implements Optimizer
     }
 
     /** Return a signed Q16 gradient. Only the penalty needs floating-point coefficients. */
-    protected function applyRegularization(int $gradient, int $weight): int
+    protected function applyRegularization(int $gradient, int $weight, int $scale = 1): int
     {
         $penalty = $this->weightDecay * $weight + $this->l1 * ($weight <=> 0);
-        return \mc\wide_int($gradient * \mc\FIXED_ONE + \mc\gradient($penalty * \mc\FIXED_ONE));
+        $fixed = \mc\rounded_div(\mc\wide_int($gradient * \mc\FIXED_ONE), $scale);
+        return \mc\wide_int($fixed + \mc\gradient($penalty * \mc\FIXED_ONE));
     }
 
     /**

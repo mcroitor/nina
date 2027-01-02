@@ -54,11 +54,25 @@ foreach ([[[], 0], [[1], 4], [[0, 0, 1], 4]] as [$board, $move]) {
         throw new RuntimeException("Opening move $move");
     }
 }
+mt_srand(98);
+$flips = 0;
 foreach (getBaseDigitPatterns() as $digit => $pixels) {
+    if (addDigitNoise($pixels, 0) !== $pixels || addDigitNoise($pixels, 1) !== array_map(fn($p) => 1 - $p, $pixels)) {
+        throw new RuntimeException('Pixel flip endpoints');
+    }
+    foreach (addDigitNoise($pixels, 0.15) as $i => $pixel) {
+        if ($pixel !== 0 && $pixel !== 1) {
+            throw new RuntimeException('Non-binary noisy digit');
+        }
+        $flips += (int) ($pixel !== $pixels[$i]);
+    }
     $p = $loaded['digit_recognition/digit_model']->Calculate($pixels);
     if (array_search(max($p), $p, true) !== $digit) {
         throw new RuntimeException("Digit $digit");
     }
+}
+if ($flips < 25 || $flips > 80) {
+    throw new RuntimeException("Unexpected number of flipped pixels: $flips of 350");
 }
 $letters = $loaded['letter_recognition/a_recognition_model'];
 if ($letters->Calculate(createLetterA())[1] < 128 || $letters->Calculate(createLetterB())[1] >= 128) {

@@ -47,10 +47,10 @@ final class ProbeTrainer extends BackpropagationTrainer
 
 final class ProbeAdam extends Adam
 {
-    protected function applyRegularization(int $gradient, int $weight): int
+    protected function applyRegularization(int $gradient, int $weight, int $scale = 1): int
     {
         ++Counters::$calls['regularization'];
-        return parent::applyRegularization($gradient, $weight);
+        return parent::applyRegularization($gradient, $weight, $scale);
     }
 }
 

@@ -14,4 +14,8 @@ foreach ($pairs as [$input, $target]) {
         throw new RuntimeException('XOR failed');
     }
 }
-(new BinaryModelSerializer())->save($net, __DIR__ . '/demo_model.nina', true);
+$directory = __DIR__ . '/models';
+if (!is_dir($directory)) {
+    mkdir($directory, 0755, true);
+}
+(new BinaryModelSerializer())->save($net, $directory . '/demo_model.nina', true);

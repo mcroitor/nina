@@ -6,8 +6,9 @@ require_once __DIR__ . '/../byte_classifier.php';
 use mc\nina\serialization\BinaryModelSerializer;
 
 mt_srand(97);
+$config = loadConfig();
 $samples = [];
-foreach (prepareTrainingDataFromConfig(loadConfig()) as $sample) {
+foreach (prepareTrainingDataFromConfig($config) as $sample) {
     $samples[] = [array_map('mc\byte', $sample['input']), (int) $sample['expected']];
 }
 $net = fitByteClassifier(byteClassifier('letters', 64, 2), $samples);
@@ -18,4 +19,8 @@ foreach (['A' => createLetterA(), 'A2' => createLetterA2(), 'B' => createLetterB
         throw new RuntimeException('Missed a letter; model unchanged');
     }
 }
-(new BinaryModelSerializer())->save($net, __DIR__ . '/a_recognition_model.nina', true);
+$directory = resolveModelDirectory($config);
+if (!is_dir($directory)) {
+    mkdir($directory, 0755, true);
+}
+(new BinaryModelSerializer())->save($net, $directory . 'a_recognition_model.nina', true);

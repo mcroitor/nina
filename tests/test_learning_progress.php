@@ -39,6 +39,25 @@ foreach ([false, true] as $sparse) {
 }
 
 $mse = new MeanSquaredError();
+foreach ([1, 3] as $depth) {
+    $net = Network::Create('defaults', $depth, 4);
+    $trainer = new BackpropagationTrainer($net, $mse, 0.05);
+    $input = [1, 0, 0, 0];
+    $target = [20, 40, 60, 80];
+    progress($net->Calculate($input) === [0, 0, 0, 0], 'Default ReLU output changed');
+    $initial = $trainer->trainSingle($input, $target);
+    progress($mse->calculate($net->Calculate($input), $target) < $initial, 'Default ReLU stalled');
+    progress($net->Calculate($input) !== $net->Calculate([0, 0, 0, 0]), 'Only bias learned');
+}
+$uniform = new RandomUniformInitializer();
+foreach ([false, true] as $signed) {
+    $cell = new Cell('c', [0, 0, 0, 0], signed: $signed);
+    $net = new Network('uniform', [new Layer('out', [$cell])]);
+    $net->initializeWeights($uniform);
+    foreach ($cell->GetDna() as $byte) {
+        progress(in_array($byte - $cell->zeroPoint(), [1, 2, 3], true), 'Unsafe default uniform bounds');
+    }
+}
 foreach ([1, 2] as $batch) {
     $n = new Network('mse', [new Layer('out', [new Cell('c', [25], bias: 25)])]);
     $t = new BackpropagationTrainer($n, $mse, 0.05, null, new PlateauSchedule(patience: 1));

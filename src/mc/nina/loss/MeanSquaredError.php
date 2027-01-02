@@ -22,12 +22,18 @@ class MeanSquaredError implements LossFunction
     public function derivative(array $predicted, array $target): array
     {
         self::validateInputs($predicted, $target);
-        $n = count($predicted);
+        // Reduce 2/n exactly. Keep the denominator until the parameter update.
+        $factor = count($predicted) % 2 === 0 ? 1 : 2;
         $gradients = [];
         foreach ($predicted as $i => $value) {
-            $gradients[] = rounded_div(2 * ((int) $value - (int) $target[$i]), $n);
+            $gradients[] = $factor * ((int) $value - (int) $target[$i]);
         }
         return $gradients;
+    }
+
+    public static function derivativeScale(int $width): int
+    {
+        return $width % 2 === 0 ? intdiv($width, 2) : $width;
     }
 
     public function getName(): string
@@ -42,7 +48,8 @@ class MeanSquaredError implements LossFunction
             'abbreviation' => 'MSE',
             'range' => [0, \mc\MAX_WEIGHT ** 2],
             'formula' => 'round(sum((prediction - target)^2) / n)',
-            'derivative_formula' => 'round(2 * (prediction - target) / n)',
+            'derivative_scale' => self::derivativeScale(...),
+            'derivative_formula' => '2 * (prediction - target) / n (reduced fraction)',
         ];
     }
 }

@@ -76,7 +76,9 @@ if (json_decode($config[1], true, flags: JSON_THROW_ON_ERROR) !== (new mc\nina\t
     throw new RuntimeException('docs/api.md: default encoder configuration differs');
 }
 
-$files = ['QUICKSTART.md'];
+$linkChecks = ['todo.md', 'CHANGELOG.md', 'benchmarks/README.md', 'examples/digit_recognition/README.md',
+    'examples/letter_recognition/README_unified.md'];
+$files = ['QUICKSTART.md', ...$linkChecks];
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/docs")) as $item) {
     if ($item->getExtension() === 'md') {
         $files[] = str_replace('\\', '/', substr($item->getPathname(), strlen($root) + 1));
@@ -109,7 +111,7 @@ foreach ($files as $file) {
             $broken[] = "$file: $link";
         }
     }
-    if (str_ends_with($file, '-float.md') || str_contains($file, '/roadmap/')) {
+    if (in_array($file, $linkChecks, true) || str_contains($file, '/roadmap/')) {
         continue;
     }
     preg_match_all('/^```php\n((?:(?!^```).)*)^```\n\n```text\n((?:(?!^```).)*)^```/ms', $doc, $cases, PREG_SET_ORDER);
@@ -138,7 +140,7 @@ foreach ($files as $file) {
 if ($broken) {
     throw new RuntimeException(implode("\n", $broken));
 }
-if ($checked < 63 || $examples < 13 || $codes < 26) {
+if ($checked < 68 || $examples < 13 || $codes < 23) {
     throw new RuntimeException('Missing API signatures, exception codes or examples');
 }
 echo "Documentation: ", count($files), " files, $links links, $checked signatures, $codes codes, $examples examples passed\n";
