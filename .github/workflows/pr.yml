@@ -23,16 +23,17 @@ jobs:
         run: |
           php -v
           php -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);'
-          find src tests benchmarks tools examples/image_compression -name '*.php' -print0 | xargs -0 -n1 php -l
+          find src tests benchmarks tools examples -name '*.php' ! -path '*/fixtures/*' -print0 | xargs -0 -n1 php -l
+          php demo_backpropagation.php
           php examples/image_compression/test.php --full
           php examples/code_language_detection/test.php
           # Includes Softmax, cached derivatives, bias and serialization. Long D3/F4 runs stay separate.
           for test in tests/test_*.php; do
             [[ "$test" == tests/test_performance.php ]] && continue
             echo "::group::$test"
-            php "$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            php -d error_reporting=-1 "$test" 2>&1 | tee "$RUNNER_TEMP/test.log"
             # Старый тестовый фреймворк может вернуть 0 при ошибках.
-            if grep -Eiq 'failed( assertions)?:[[:space:]]*[1-9]|V2: not_run' "$RUNNER_TEMP/test.log"; then
+            if grep -Eiq 'Fatal error:|Warning:|Deprecated:|Notice:|\[WARN\]|\bFAIL\b|❌|ERROR:|failed( assertions)?:[[:space:]]*[1-9]|V2: not_run' "$RUNNER_TEMP/test.log"; then
               exit 1
             fi
             echo "::endgroup::"
@@ -51,6 +52,7 @@ jobs:
       - name: V3 и V4 — предварительные измерения
         shell: bash
         run: |
+          php benchmarks/compare-arithmetic.php baseline > reports/arithmetic.json
           for scenario in predict train-1 train-2 train-32 train-whole; do
             case "$scenario" in
               predict) args=(predict) ;;

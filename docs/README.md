@@ -1,4 +1,4 @@
-# NiNa documentation: `experiment/char`
+# NiNa documentation: `experiment/char-wide`
 
 Start with [one training step](../QUICKSTART.md) or the [Russian guide](ru/index.md).
 Run examples separately from the repository root using PHP CLI 8.3+.

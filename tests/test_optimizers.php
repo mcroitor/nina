@@ -64,7 +64,7 @@ function test_sgd_basic_and_validation(): bool {
 
     // Test vanilla weight update: w_new = w_old - lr * g
     $cell = new Cell("sgd_cell_1", [1, 2]);
-    $gradients = [10, 246];
+    $gradients = [10, -10];
     $lr = 0.1;
 
     $sgd->update($cell, $gradients, $lr);

@@ -68,11 +68,11 @@ function model(bool $deep): Network
 
 function checkSparseChain(Trainer $t, SparseVector $x, array $g): void
 {
-    // A sub-byte perturbation disappears. Check dw = db * input in the byte ring.
+    // Without a shift, dw = db * input.
     $delta = $g['biases'][0][0];
     verify(is_int($delta), 'ST-C integer bias gradient');
     foreach ($x->toDense() as $i => $value) {
-        verify($g['weights'][0][0][$i] === ($delta * $value) % 256, "ST-C derivative $i");
+        verify($g['weights'][0][0][$i] === $delta * $value, "ST-C derivative $i");
     }
 }
 

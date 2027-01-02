@@ -65,14 +65,14 @@ function test_cell_3(): bool {
     $dna_size = 100;
     $dna = \mc\array_create($dna_size, 5);
     $input = array_fill(0, $dna_size, 7);
-    $expected_raw = 172; // 3500 mod 256
+    $expected_raw = 3500;
 
     $cell = new Cell($cell_name, $dna);
     $calculated = $cell->Calculate($input);
     $raw_calculated = $cell->CalculateRaw($input);
 
     $result = Assert::Equal($expected_raw, $raw_calculated) && $result;
-    $result = Assert::Equal($expected_raw, $calculated) && $result; // ReLU doesn't change positive values
+    $result = Assert::Equal(255, $calculated) && $result;
 
     return $result;
 }
@@ -126,7 +126,7 @@ function test_cell_activation_relu(): bool {
     // Test positive input (should remain unchanged)
     $positive_input = [1.0, 1.0, 1.0, 1.0];
     $positive_result = $cell->Calculate($positive_input);
-    $result = Assert::Equal(0.0, $positive_result) && $result; // ReLU(0) = 0
+    $result = Assert::Equal(255, $positive_result) && $result;
     
     // Test input that produces positive weighted sum
     $input2 = [2.0, 0.0, 2.0, 0.0]; 

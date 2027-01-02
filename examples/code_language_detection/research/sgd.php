@@ -19,14 +19,14 @@ function weightStep(array &$weights, array &$biases, SparseVector $input, int $t
         foreach ($entries as $i => $x) {
             $sum += $row[$i] * \mc\byte($x);
         }
-        $logits[] = $sum & 255;
+        $logits[] = $sum;
     }
     unset($row);
     foreach ((new Softmax())->activateVector($logits) as $j => $p) {
         $gradient = $p - ($j === $target ? 255 : 0);
-        $biases[$j] = \mc\saturate($biases[$j] - \mc\signed_byte($gradient & 255));
+        $biases[$j] = \mc\saturate($biases[$j] - $gradient);
         foreach ($entries as $i => $x) {
-            $weights[$j][$i] = \mc\saturate($weights[$j][$i] - \mc\signed_byte(($gradient * \mc\byte($x)) & 255));
+            $weights[$j][$i] = \mc\saturate($weights[$j][$i] - $gradient * $x);
         }
     }
 }

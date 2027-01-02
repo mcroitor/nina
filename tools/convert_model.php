@@ -58,7 +58,7 @@ function importJson(string $path): Network
             throw new RuntimeException('Ожидаются нейроны');
         }
         foreach ($layer['cells'] as $cell) {
-            fields($cell, ['name', 'dna'], ['activation', 'bias']);
+            fields($cell, ['name', 'dna', 'activation', 'bias', 'format', 'shift']);
             if (array_key_exists('activation', $cell) && (!is_string($cell['activation'])
                 || !in_array(strtolower($cell['activation']), ['relu', 'sigmoid', 'tanh', 'softmax'], true))) {
                 throw new RuntimeException('Неизвестная активация');
@@ -82,7 +82,7 @@ function exportJson(Network $network): string
 }
 
 if ($argc === 2 && $argv[1] === '--help') {
-    echo USAGE . "\nТолько NINA 2.0 и JSON в UTF-8 с целыми параметрами 0…255.\n";
+    echo USAGE . "\nТолько NINA 2.1 и JSON nina-wide-2.1 в UTF-8 с целыми параметрами 0…255.\n";
     exit(0);
 }
 try {

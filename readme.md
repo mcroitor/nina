@@ -1,8 +1,9 @@
 # NiNa - Neural Network Library for PHP
 
-> **`experiment/char`**: weights, biases and MSE saturate at 0 and 255.
-> Inputs, dot products and gradient bytes use modulo 256.
+> **`experiment/char-wide`**: weights, biases and MSE saturate at 0 and 255.
+> Inputs are bytes. Dot products and signed gradients use 64-bit PHP integers.
 > See the [API](docs/api.md) and [правила арифметики](docs/byte-arithmetic.md).
+> [Сравнение main, char и char-wide](benchmarks/char-wide.md): accuracy, convergence, time, memory and model size.
 
 ![PHP Version](https://img.shields.io/badge/PHP-8.3%2B-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
@@ -22,7 +23,7 @@
 - **Weight Initializers**: Xavier/Glorot (Sigmoid/Tanh), He/Kaiming (ReLU), and bounded Uniform.
 - **Heterogeneous Architectures**: Arbitrary layer dimensions and inter-layer connectivity.
 - **Structured Exceptions**: Typed exception system with dedicated numeric error codes and contextual data.
-- **Model Persistence**: byte-only JSON and NINA 2.0 (one byte per parameter). Retrain floating-point models from scratch.
+- **Model Persistence**: versioned JSON and NINA 2.1 (one byte per parameter). Retrain older models from scratch.
 
 ---
 

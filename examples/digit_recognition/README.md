@@ -34,5 +34,5 @@ php examples/digit_recognition/recognize_digit.php --digit 7 --noise 0.2
 * `common.php` — `5×7` digit bitmaps (canonical & LCD variants), network builder, dataset generator, and evaluation helpers.
 * `train_digits.php` — Training script with `Adam` and `StepDecaySchedule`.
 * `recognize_digit.php` — CLI inference tool and visual showcase.
-* `digit_model.nina` — NINA 2.0 model.
+* `digit_model.nina` — NINA 2.1 model.
 * `patterns/digit_0.txt` .. `digit_9.txt` — Editable `5×7` text bitmaps for testing.

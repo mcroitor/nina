@@ -58,18 +58,26 @@ foreach ([
     }
 }
 
-// At rate 0.8 the second valid step rounds to -1 at t=2, but to zero at t=3.
+// Compare against the same moment and residual history without the rejected step.
 $adam = new Adam();
 $cell = new Cell('recovery', [25]);
 $adam->update($cell, [5], 0.8);
 $before = $cell->GetValue(0);
+$controlCell = new Cell('control', [25]);
+$control = new Adam();
+$control->update($controlCell, [5], 0.8);
 try {
     $adam->update($cell, [NAN], 0.8);
     throw new RuntimeException('Adam accepted NaN');
 } catch (ComputationException $e) {
     $adam->update($cell, [0], 0.8);
 }
-if ($before !== 24 || $cell->GetValue(0) !== 23) {
+foreach ([0, 0, -2, 7, 0, 3] as $i => $g) {
+    $control->update($controlCell, [$g], 0.8);
+    if ($i) $adam->update($cell, [$g], 0.8);
+    if ($cell->GetDna() !== $controlCell->GetDna()) throw new RuntimeException('Adam state diverged');
+}
+if ($before !== 24 || $cell->GetValue(0) >= $before) {
     throw new RuntimeException('Adam lost its moments after invalid input');
 }
 echo "Adam: independent moments, reset, regularization switching and validation passed\n";

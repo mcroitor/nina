@@ -14,6 +14,7 @@ trait ByteActivation
     /** Fixed-point exp(-gap / 16), with a bounded lookup table. */
     private static function decay(int $gap): int
     {
+        if ($gap >= 256) return 0;
         static $table = [self::ONE];
         for ($i = count($table); $i <= $gap; ++$i) {
             $table[] = intdiv($table[$i - 1] * 9394, 10000);

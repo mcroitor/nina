@@ -38,7 +38,8 @@ function buildNetwork(string $profile, int $seed): Network
         $out = $sizes[$i];
         for ($j = 0; $j < $out; ++$j) {
             $cells[] = new Cell(sprintf('L%02d_C%03d', $i, $j),
-                $init->initialize($in, $in, $out), activation($sizes, $i));
+                $init->initialize($in, $in, $out), activation($sizes, $i),
+                shift: (int) round(log($in * 255 * sqrt(6 / ($in + $out)) / 2, 2)));
         }
         $layers[] = new Layer(sprintf('L%02d', $i), $cells);
     }

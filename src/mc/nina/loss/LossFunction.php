@@ -44,7 +44,7 @@ interface LossFunction
      * @param array<int> $predicted Array of predicted bytes
      * @param array<int> $target Target bytes
      * 
-     * @return array<int> Partial derivatives modulo 256
+     * @return array<int> Signed partial derivatives
      * 
      * @throws \InvalidArgumentException When arrays have different sizes or invalid values
      */

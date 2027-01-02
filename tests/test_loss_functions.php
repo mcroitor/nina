@@ -10,15 +10,15 @@ $mse = new MeanSquaredError();
 $ce = new CrossEntropy();
 if ($mse->calculate([0, 5], [4, 3]) !== 10 || $mse->calculate([255], [0]) !== 255
     || $mse->calculate([16], [0]) !== 255 || $mse->calculate([16, 0], [0, 0]) !== 128
-    || $mse->derivative([0, 5], [4, 3]) !== [252, 2]
-    || $mse->derivative([2, 3, 4], [3, 3, 3]) !== [255, 0, 1]) {
-    throw new RuntimeException('MSE or rounded modular derivative');
+    || $mse->derivative([0, 5], [4, 3]) !== [-4, 2]
+    || $mse->derivative([2, 3, 4], [3, 3, 3]) !== [-1, 0, 1]) {
+    throw new RuntimeException('MSE or rounded signed derivative');
 }
 if ($ce->calculate([255, 0], [255, 0]) !== 0 || $ce->calculate([0, 255], [1, 0]) !== 89
     || $ce->categoricalCrossEntropy([128, 127], 0) !== 11
-    || $ce->derivative([2, 253], [255, 0]) !== [248, 0]
-    || $ce->fromLogits([0, 0], [128, 127], [1, 0]) !== [11, [129, 127]]
-    || $ce->fromLogits([0, 0], [128, 127], [255, 0]) !== [11, [129, 127]]) {
+    || $ce->derivative([2, 253], [255, 0]) !== [-8, 0]
+    || $ce->fromLogits([0, 0], [128, 127], [1, 0]) !== [11, [-127, 127]]
+    || $ce->fromLogits([0, 0], [128, 127], [255, 0]) !== [11, [-127, 127]]) {
     throw new RuntimeException('Byte cross-entropy or fused derivative');
 }
 foreach ([$mse, $ce] as $loss) {

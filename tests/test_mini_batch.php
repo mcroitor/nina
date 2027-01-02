@@ -94,7 +94,7 @@ function compareBatch(array $data, int $size, ?float $clipValue, ?float $clipNor
                     foreach ($layer as $c => $row) {
                         $row[] = $parameters['biases'][$l][$c];
                         foreach ($row as $w => $g) {
-                            $totals[$l][$c][$w] = ($totals[$l][$c][$w] ?? 0) + ($g < 128 ? $g : $g - 256);
+                            $totals[$l][$c][$w] = ($totals[$l][$c][$w] ?? 0) + $g;
                         }
                     }
                 }
@@ -114,7 +114,6 @@ function compareBatch(array $data, int $size, ?float $clipValue, ?float $clipNor
                             $avg = array_map(static fn($g) => $g * $scale, $avg);
                         }
                     }
-                    $avg = array_map(static fn($g) => (int) $g & 255, $avg);
                     $db = array_pop($avg);
                     $expected->updateWithBias($network->GetLayer($l)->GetCell($c), $avg, $db, 1);
                 }

@@ -51,8 +51,8 @@ function test_cell_forward_pass_caching(): bool {
     $input = [1, 2, 1];
     
     // Calculate expected values
-    $expectedWeightedSum = 128;
-    $expectedActivation = 128;
+    $expectedWeightedSum = 640;
+    $expectedActivation = 255;
     
     // Perform forward pass
     $output = $cell->ForwardPass($input);
@@ -133,7 +133,7 @@ function test_cell_weight_updates(): bool {
     $initial_weights = [0, 255, 8];
     $cell = new Cell("update_cell", $initial_weights);
     
-    $gradients = [4, 252, 6];
+    $gradients = [4, -4, 6];
     $learning_rate = 0.25;
     
     // Expected new weights: w_new = w_old - lr * gradient

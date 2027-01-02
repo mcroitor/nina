@@ -15,6 +15,26 @@ namespace mc;
 
 const WEIGHT_MODULUS = 256;
 const MAX_WEIGHT = WEIGHT_MODULUS - 1;
+const FIXED_ONE = 65536;
+const MODEL_FORMAT = 'nina-wide-2.1';
+
+/** Fail before an overflowing PHP integer can silently become a float. */
+function wide_int(int|float $value): int
+{
+    if (!is_int($value)) {
+        throw nina\exception\ComputationException::invalidNumericalValue($value, 'integer overflow');
+    }
+    return $value;
+}
+
+function gradient(int|float $value): int
+{
+    if (is_int($value)) return $value;
+    if (!is_finite($value) || $value >= PHP_INT_MAX || $value <= PHP_INT_MIN) {
+        throw nina\exception\ComputationException::invalidNumericalValue($value, 'gradient');
+    }
+    return (int) round($value);
+}
 
 /** Whole numeric values accepted as loss inputs without rounding or wrapping. */
 function is_byte(mixed $value): bool
@@ -36,13 +56,6 @@ function byte(int|float $value): int
     return (int) fmod(round($value), WEIGHT_MODULUS) & MAX_WEIGHT;
 }
 
-/** Signed representative for scaling, clipping and averaging a gradient. */
-function signed_byte(int $value): int
-{
-    $half = WEIGHT_MODULUS >> 1;
-    return (($value & MAX_WEIGHT) ^ $half) - $half;
-}
-
 /** Clamp an integer parameter or loss without wrapping. */
 function saturate(int $value): int
 {
@@ -62,8 +75,9 @@ function adjust_weight(int $weight, int|float $delta): int
 /** Nearest integer, ties away from zero. Denominator must be positive. */
 function rounded_div(int $value, int $denominator): int
 {
-    $half = intdiv($denominator, 2);
-    return intdiv($value + ($value < 0 ? -$half : $half), $denominator);
+    $q = intdiv($value, $denominator);
+    $r = $value % $denominator;
+    return abs($r) >= $denominator - abs($r) ? $q + ($value <=> 0) : $q;
 }
 
 /**

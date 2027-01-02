@@ -85,7 +85,7 @@ verify(mkdir($dir, 0700) && chdir($dir), 'Temporary directory');
 try {
     $serializer = new BinaryModelSerializer();
     $fixture = 'mixed.nina';
-    $body = "NINA\2\0\0\0" . pack('VV', 1, 1) . 'M' . pack('V', 1) . 'L' . pack('V', 2)
+    $body = "NINA\2\1\0\0" . pack('VV', 1, 1) . 'M' . pack('V', 1) . 'L' . pack('V', 2)
         . pack('V', 1) . 'A' . pack('CCVCCC', 1, 2, 2, 1, 0, 0)
         . pack('V', 1) . 'B' . pack('CCVCCC', 3, 2, 2, 0, 1, 0);
     $raw = withCrc($body);
@@ -117,7 +117,7 @@ try {
     $customNetwork = new Network('M', [$legacy]);
     verify(Network::Load($customNetwork->Json())->GetLayer(0)->GetName() === 'override', 'Layer JSON override');
     reject(fn() => $serializer->save($customNetwork, 'invalid'), 'layer subclass');
-    verify(Cell::Load('{"name":"X","dna":[1]}')->GetActivationFunction() instanceof ReLU, 'Default activation');
+    reject(fn() => Cell::Load('{"name":"X","dna":[1]}'), 'Unversioned cell');
     reject(fn() => Network::Load('{"name":"bad","layers":[null]}'), 'null layer');
     reject(fn() => Layer::Load('{"name":"bad","cells":[null]}'), 'null cell');
     reject(fn() => Cell::Load('false'), 'invalid cell');
@@ -128,7 +128,7 @@ try {
     $sparse = new Network('M', [new Layer('L', [4 => $a, 10 => $b])]);
     verify(Network::Load($sparse->Json())->toArray() === roundTrip($sparse)->toArray(), 'Sparse cells');
     $single = new Layer('L', [new Cell('C', [1])]);
-    roundTrip(new Network('D', array_fill(0, 256, $single)), [0.5]);
+    roundTrip(new Network('D', array_map(fn() => new Layer('L', [new Cell('C', [1])]), range(1, 256))), [0.5]);
     roundTrip(new Network('M', [$single, new Layer('B', [new Cell('X', [1])])]));
     roundTrip(new Network('chunk', [new Layer('L', [new Cell('C', array_fill(0, 2050, 128))])]));
     $keyed = new Network('M', [new Layer('L', [
@@ -166,20 +166,22 @@ try {
     $bad(withCrc(substr_replace($body, pack('V', 2), 8, 4) . pack('V', 1) . 'B' .
         pack('VV', 1, 1) . 'C' . pack('CCVCC', 1, 2, 1, 1, 0)));
     foreach ([null, '0', false, [], INF, NAN, 0.0, 0.5, -1, 256] as $invalid) {
-        reject(fn() => Cell::fromArray(['name' => 'C', 'dna' => [$invalid]]), 'invalid JSON weight');
-        reject(fn() => Cell::fromArray(['name' => 'C', 'dna' => [1], 'bias' => $invalid]), 'invalid JSON bias');
+        $valid = (new Cell('C', [1]))->toArray();
+        reject(fn() => Cell::fromArray(['dna' => [$invalid]] + $valid), 'invalid JSON weight');
+        reject(fn() => Cell::fromArray(['bias' => $invalid] + $valid), 'invalid JSON bias');
+        reject(fn() => Cell::fromArray(['shift' => $invalid] + $valid), 'invalid JSON shift');
     }
     $withKeys = new Network('N', [new Layer('L', [
-        new Cell('A', [-1 => 1, '01' => 128], null, 0), new Cell('B', [1, 255], null, 255)
+        new Cell('A', [-1 => 1, '01' => 128], null, 0, 30), new Cell('B', [1, 255], null, 255, 4)
     ])]);
     $copy = roundTrip($withKeys);
     verify($copy->GetLayer(0)->GetCell(0)->getBias() === 0, 'Zero bias');
     convertModel('round.nina', 'bias.json', 'json', true);
     convertModel('bias.json', 'bias.nina', 'nina', true);
     verify($serializer->load('bias.nina')->toArray() === $withKeys->toArray(), 'Bias conversion');
-    foreach ([[0, 'NIMG'], [4, "\1"], [5, "\2"], [6, "\1"], [8, pack('V', 0)],
+    foreach ([[0, 'NIMG'], [4, "\1"], [5, "\0"], [5, "\2"], [6, "\1"], [8, pack('V', 0)],
         [12, pack('V', -1)], [16, ' '], [22, pack('V', 0)], [31, "\5"], [32, "\4"],
-        [33, pack('V', -1)], [46, "\0"]] as [$pos, $bytes]) {
+        [32, chr(2 | (31 << 2))], [33, pack('V', -1)], [46, "\0"]] as [$pos, $bytes]) {
         $bad(withCrc(substr_replace($body, $bytes, $pos, strlen($bytes))));
     }
     foreach ([[0, '1', '1'], [0, '0', '1'], [0, '-0', '1'], [0, '01', '1'], [1, '2', 'x'],

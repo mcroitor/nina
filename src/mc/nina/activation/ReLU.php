@@ -8,12 +8,12 @@ class ReLU implements ActivationFunction
 
     public function activate(int $x): int
     {
-        return \mc\byte(max(0, $x));
+        return \mc\saturate($x);
     }
 
     public function derivative(int $x): int
     {
-        return (int) ($this->activate($x) > 0);
+        return (int) ($x > 0 && $x <= \mc\MAX_WEIGHT);
     }
 
     public function getName(): string

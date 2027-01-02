@@ -13,11 +13,11 @@ function trainingCase(int $d, int $k, int $batch): array
 {
     mt_srand(97);
     $union = $dense = $sparse = [];
-    $target = array_fill(0, 32, 0.5);
+    $target = array_fill(0, 32, 128);
     for ($i = 0; $i < $batch; ++$i) {
         $map = [];
         while (count($map) < $k) {
-            $map[mt_rand(0, $d - 1)] = 1 / $k;
+            $map[mt_rand(0, $d - 1)] = 1;
         }
         $union += $map;
         $x = new SparseVector($d, $map);
@@ -27,10 +27,10 @@ function trainingCase(int $d, int $k, int $batch): array
     $run = static function (bool $indexed) use ($d, $batch, $dense, $sparse): array {
         $cells = [];
         for ($j = 0; $j < 32; ++$j) {
-            $cells[] = new Cell("r$j", array_fill(0, $d, 0.1), new ReLU(), 0.1);
+            $cells[] = new Cell("r$j", array_fill(0, $d, 0), new ReLU(), 1);
         }
         $net = new Network('bench', [new Layer('first', $cells)]);
-        $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.05);
+        $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 0.25);
         return measure($indexed ? fn() => $trainer->trainSparseBatch($sparse, 1, null, $batch)
             : fn() => $trainer->trainBatch($dense, 1, null, $batch), 1);
     };

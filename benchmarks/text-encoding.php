@@ -88,9 +88,9 @@ try {
     for ($j = 0; $j < 3; ++$j) {
         $weights = [];
         for ($i = 0; $i < 4096; ++$i) {
-            $weights[] = mt_rand(-100, 100) / 1000;
+            $weights[] = mt_rand(0, 3);
         }
-        $cells[] = new Cell("c$j", $weights, new Softmax(), 0.125);
+        $cells[] = new Cell("c$j", $weights, new Softmax(), 1);
     }
     $net = new Network('text', [new Layer('output', $cells)]);
     $report = [

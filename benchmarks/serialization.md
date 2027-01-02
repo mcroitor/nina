@@ -1,5 +1,7 @@
 # NiNa 1.2.0 · Проверка сериализации
 
+> Исторические измерения вещественной версии. В NINA 2.1 вес и смещение занимают по одному байту.
+
 База: `64f66c41472f018ce80a9957b20b92cf21d2c79e`. Кандидат: рабочее дерево `feat/binary-format` до коммита. SHA-256 измеренного кода: `29a4e3ee5de3cfd2878efc7f8bf2cb7531646b60a65d58bd72f6163f943f98cd` (содержимое PHP-файлов `src/**`, `examples/image_compression/*`, `benchmarks/metrics.php`, `benchmarks/serialization.php` в порядке сортировки Windows `pathlib.Path`, CRLF заменены на LF).
 
 Windows x64, Core i5-13600HX, PHP CLI 8.5.7 NTS, `php -n`, память 128 МиБ, без JIT. Локальная машина, выделенного стенда нет. Энергия — N/A (нет доступного счётчика). Linux, PHP 8.0/8.1 и удалённые CI не проверены.

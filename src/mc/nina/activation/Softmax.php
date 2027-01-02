@@ -3,7 +3,6 @@
 namespace mc\nina\activation;
 
 use const mc\MAX_WEIGHT;
-use function mc\byte;
 use function mc\rounded_div;
 
 class Softmax implements ActivationFunction
@@ -26,12 +25,12 @@ class Softmax implements ActivationFunction
             if ((!is_int($value) && !is_float($value)) || !is_finite($value)) {
                 throw new \InvalidArgumentException('Softmax requires finite logits');
             }
-            $logits[] = byte($value);
+            $logits[] = \mc\gradient($value);
         }
         $max = max($logits);
         $sum = 0;
         foreach ($logits as $i => $value) {
-            $logits[$i] = self::decay($max - $value);
+            $logits[$i] = self::decay((int) min(256, $max - $value));
             $sum += $logits[$i];
         }
         $result = $remainders = [];
@@ -59,7 +58,7 @@ class Softmax implements ActivationFunction
 
     public static function coefficient(int $p, int $q, bool $diagonal): int
     {
-        return byte(rounded_div($p * (($diagonal ? MAX_WEIGHT : 0) - $q), MAX_WEIGHT * self::SCALE));
+        return rounded_div($p * (($diagonal ? MAX_WEIGHT : 0) - $q), MAX_WEIGHT * self::SCALE);
     }
 
     public function derivativeVector(array $vector): array

@@ -9,7 +9,7 @@ require_once __DIR__ . '/../examples/simple/board.php';
 
 // Test the shipped snapshots without running trainers or writing to examples/.
 $models = [
-    'demo_model' => [[2, 1], 'sigmoid'],
+    'demo_model' => [[2, 2, 2], 'softmax'],
     'simple/xoxo_model' => [[18, 9], 'softmax'],
     'digit_recognition/digit_model' => [[35, 10], 'softmax'],
     'letter_recognition/a_recognition_model' => [[64, 2], 'softmax'],
@@ -23,7 +23,7 @@ foreach ($models as $file => [$widths, $output]) {
         throw new RuntimeException("$file: layer count");
     }
     foreach ($net->layersInOrder() as $i => $layer) {
-        $activation = $i === count($widths) - 2 ? $output : 'tanh';
+        $activation = $i === count($widths) - 2 ? $output : 'relu';
         if ($layer->GetSize() !== $widths[$i + 1]) {
             throw new RuntimeException("$file: layer $i width");
         }
@@ -44,7 +44,7 @@ foreach ($models as $file => [$widths, $output]) {
 }
 
 foreach ([[0, 0], [0, 1], [1, 0], [1, 1]] as [$a, $b]) {
-    if (($loaded['demo_model']->Calculate([$a, $b])[0] >= 128) !== ($a !== $b)) {
+    if (($loaded['demo_model']->Calculate([$a, $b])[1] >= 128) !== ($a !== $b)) {
         throw new RuntimeException("XOR $a $b");
     }
 }

@@ -2,7 +2,6 @@
 
 namespace mc\nina\loss;
 
-use function mc\byte;
 use function mc\rounded_div;
 
 class MeanSquaredError implements LossFunction
@@ -26,7 +25,7 @@ class MeanSquaredError implements LossFunction
         $n = count($predicted);
         $gradients = [];
         foreach ($predicted as $i => $value) {
-            $gradients[] = byte(rounded_div(2 * ((int) $value - (int) $target[$i]), $n));
+            $gradients[] = rounded_div(2 * ((int) $value - (int) $target[$i]), $n);
         }
         return $gradients;
     }
@@ -43,7 +42,7 @@ class MeanSquaredError implements LossFunction
             'abbreviation' => 'MSE',
             'range' => [0, \mc\MAX_WEIGHT],
             'formula' => 'min(255, round(sum((prediction - target)^2) / n))',
-            'derivative_formula' => 'round(2 * (prediction - target) / n) mod 256',
+            'derivative_formula' => 'round(2 * (prediction - target) / n)',
         ];
     }
 }

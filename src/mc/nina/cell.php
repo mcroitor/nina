@@ -13,7 +13,6 @@ use mc\nina\exception\SerializationException;
 use mc\nina\exception\NetworkException;
 use mc\nina\exception\LayerException;
 use function mc\byte;
-use function mc\signed_byte;
 use function mc\adjust_weight;
 use function mc\saturate;
 
@@ -96,8 +95,11 @@ class Cell
      * $cell = new Cell("neuron1", [5, 252, 8], new Sigmoid());
      * ```
      */
-    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0)
+    public function __construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0, public readonly int $shift = 0)
     {
+        if ($shift < 0 || $shift > 30) {
+            throw ValidationException::outOfRange('shift', $shift, 0, 30);
+        }
         // Validate name
         if (empty(trim($name))) {
             throw ValidationException::invalidValue('name', $name, 'non-empty string');
@@ -217,7 +219,7 @@ class Cell
      */
     public function GetValue(int $index): int
     {
-        if ($index < 0 || $index >= \count($this->dna)) {
+        if ($index < 0 || $index >= \count($this->dna) || !isset($this->dna[$index])) {
             throw ValidationException::outOfRange('index', $index, 0, \count($this->dna) - 1);
         }
         return $this->dna[$index];
@@ -290,7 +292,7 @@ class Cell
             $dna[] = \mc\mutate($value, $percent);
         }
         $bias = \mc\mutate($this->bias, $percent);
-        return new Cell($name, $dna, $this->activationFunction, $bias);
+        return new Cell($name, $dna, $this->activationFunction, $bias, $this->shift);
     }
 
     /**
@@ -322,7 +324,7 @@ class Cell
     private function activateSum(int $weightedSum): int
     {
         try {
-            return byte($this->activationFunction->activate($weightedSum));
+            return saturate($this->activationFunction->activate($weightedSum));
         } catch (\Exception $e) {
             throw ComputationException::domainError(
                 'activation function',
@@ -337,7 +339,7 @@ class Cell
      * 
      * Computes the dot product of input values and weights (DNA) without activation.
      * This is useful for debugging, analysis, or when you need the pre-activation value.
-     * Formula: (bias + sum(input[i] * weight[i])) mod 256
+     * Formula: bias + round(sum(input[i] * weight[i]) / 2^shift)
      * 
      * @param array<int> $values Input values to multiply with weights (must match DNA size)
      * 
@@ -350,7 +352,7 @@ class Cell
      * ```php
      * $cell = new Cell("neuron1", [5, 252, 8]);
      * $input = [1, 5, 253];
-     * $raw = $cell->CalculateRaw($input); // 3289 mod 256 = 217
+     * $raw = $cell->CalculateRaw($input); // 3289
      * ```
      */
     public function CalculateRaw(array $values): int
@@ -393,7 +395,7 @@ class Cell
                 $shown = is_scalar($value) ? $value : get_debug_type($value);
                 throw ValidationException::invalidValue("{$field}[{$i}]", $shown, 'numeric', 'got ' . gettype($value));
             }
-            $normalized[$i] = byte($value);
+            $normalized[$i] = $field === 'gradients' ? \mc\gradient(+$value) : byte($value);
         }
         return $normalized;
     }
@@ -404,11 +406,11 @@ class Cell
         if (!array_is_list($this->dna)) {
             throw NetworkException::incompatibleOperation('dot product', 'Expected a dense weight list');
         }
-        $result = $this->bias;
+        $result = 0;
         foreach ($numeric as $i => $value) {
-            $result = ($result + $value * $this->dna[$i]) & \mc\MAX_WEIGHT;
+            $result += $value * $this->dna[$i];
         }
-        return $result;
+        return \mc\wide_int($this->bias + \mc\rounded_div(\mc\wide_int($result), 1 << $this->shift));
     }
 
     /**
@@ -424,7 +426,7 @@ class Cell
     /** @internal Sparse inference never writes training state. */
     public static function evaluateSparseCells(array $cells, SparseVector $input, string $layerName): array
     {
-        return self::evaluateLayer($cells, $input->entries(), $layerName, null, $input->dimension());
+        return self::evaluateLayer($cells, $input->inputEntries(), $layerName, null, $input->dimension());
     }
 
     /** @internal Keep logits and activations only; the trainer owns the input. */
@@ -435,7 +437,7 @@ class Cell
         }
         return self::evaluateLayer(
             iterator_to_array($layer->cellsInOrder(), false),
-            $input->entries(),
+            $input->inputEntries(),
             $layer->GetName(),
             0,
             $input->dimension()
@@ -557,7 +559,7 @@ class Cell
      * 
      * @example
      * ```php
-     * $json = '{"name":"neuron1","dna":[5,252,8],"activation":"ReLU"}';
+     * $json = '{"format":"nina-wide-2.1","name":"neuron1","dna":[5,252,8],"activation":"relu","bias":0,"shift":0}';
      * $cell = Cell::Load($json);
      * ```
      */
@@ -585,21 +587,12 @@ class Cell
             );
         }
 
-        // Load activation function if specified, otherwise use default (ReLU)
-        $activationFunction = null;
-        if (isset($data["activation"])) {
-            try {
-                $activationFunction = self::CreateActivationFromName($data["activation"]);
-            } catch (\Exception $e) {
-                throw SerializationException::invalidFormat(
-                    'valid activation function name',
-                    $data["activation"],
-                    $e->getMessage()
-                );
-            }
+        if (($data['format'] ?? null) !== \mc\MODEL_FORMAT || !is_string($data['activation'] ?? null)) {
+            throw SerializationException::invalidFormat(\mc\MODEL_FORMAT, 'missing format or activation');
         }
+        $activationFunction = self::CreateActivationFromName($data['activation']);
 
-        $bias = array_key_exists('bias', $data) ? $data['bias'] : 0;
+        $bias = $data['bias'] ?? null;
         if (!is_int($bias) || $bias < 0 || $bias > \mc\MAX_WEIGHT) {
             throw SerializationException::invalidFormat('byte', 'invalid bias');
         }
@@ -611,7 +604,10 @@ class Cell
                 throw SerializationException::invalidFormat('integer weights in [0, 255]', 'invalid DNA');
             }
         }
-        return new Cell($data["name"], $data["dna"], $activationFunction, $bias);
+        if (!is_int($data['shift'] ?? null) || $data['shift'] < 0 || $data['shift'] > 30) {
+            throw SerializationException::invalidFormat('integer shift in [0,30]', 'invalid shift');
+        }
+        return new Cell($data["name"], $data["dna"], $activationFunction, $bias, $data['shift']);
     }
 
     /**
@@ -632,7 +628,7 @@ class Cell
             case 'softmax':
                 return new \mc\nina\activation\Softmax();
             default:
-                return new \mc\nina\activation\ReLU(); // Default fallback
+                throw SerializationException::invalidFormat('known activation', $name);
         }
     }
 
@@ -786,14 +782,14 @@ class Cell
         if ($this->activationFunction::class === Softmax::class) {
             return Softmax::coefficient($this->getLastActivation(), $this->getLastActivation(), true);
         }
-        return byte($this->activationFunction->derivative($this->lastWeightedSum));
+        return $this->activationFunction->derivative($this->lastWeightedSum);
     }
 
     /**
      * Update weights using calculated gradients.
      * 
      * Applies weight updates based on gradients computed during backpropagation.
-     * The signed byte gradient is scaled by the negative rate and rounded.
+     * The signed integer gradient is scaled by the negative rate and rounded.
      * Adding the step saturates each weight in [0, 255].
      * 
      * @param array<int> $gradients Array of gradients for each weight (must match DNA size)
@@ -805,7 +801,7 @@ class Cell
      * @example
      * ```php
      * $cell = new Cell("neuron", [5, 253]);
-     * $gradients = [4, 252]; // +4 and -4
+     * $gradients = [4, -4];
      * $cell->updateWeights($gradients, 0.25); // [4, 254]
      * ```
      */
@@ -830,7 +826,7 @@ class Cell
 
         $deltas = [];
         foreach (self::validateInputs($gradients, 'gradients') as $gradient) {
-            $deltas[] = -$learningRate * signed_byte($gradient);
+            $deltas[] = -$learningRate * $gradient;
         }
         $this->applyDeltas($deltas);
     }
@@ -860,12 +856,12 @@ class Cell
         ) {
             throw NetworkException::incompatibleOperation('sparse SGD', 'Invalid weights, rate or bias');
         }
-        $bias = adjust_weight($this->bias, -$rate * signed_byte($db));
+        $bias = adjust_weight($this->bias, -$rate * $db);
         foreach ($row as $i => $g) {
             if (!is_int($i) || !isset($this->dna[$i]) || !is_int($g)) {
                 throw NetworkException::incompatibleOperation('sparse SGD', "Invalid gradient at $i");
             }
-            $row[$i] = adjust_weight($this->dna[$i], -$rate * signed_byte($g));
+            $row[$i] = adjust_weight($this->dna[$i], -$rate * $g);
         }
         $this->invalidateForward();
         foreach ($row as $i => $weight) {
@@ -962,8 +958,9 @@ class Cell
 
     public function toArray(): array
     {
-        $data = ['name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
+        $data = ['format' => \mc\MODEL_FORMAT, 'name' => $this->name, 'dna' => $this->dna, 'activation' => $this->activationFunction->getName()];
         $data['bias'] = $this->bias;
+        $data['shift'] = $this->shift;
         return $data;
     }
 }

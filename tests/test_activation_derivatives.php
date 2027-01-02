@@ -33,7 +33,7 @@ foreach ([new ReLU(), new Sigmoid(), new Tanh(), new Softmax()] as $activation) 
 
 $softmax = new Softmax();
 if ($softmax->activateVector([0, 0]) !== [128, 127]
-    || $softmax->derivativeVector([0, 0]) !== [[4, 252], [252, 4]]
+    || $softmax->derivativeVector([0, 0]) !== [[4, -4], [-4, 4]]
     || $softmax->activateVector([]) !== []) {
     throw new RuntimeException('Softmax rounding or Jacobian');
 }

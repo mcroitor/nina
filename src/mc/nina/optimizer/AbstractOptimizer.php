@@ -72,7 +72,7 @@ abstract class AbstractOptimizer implements Optimizer
         if ($weight > 0) {
             $reg += $this->l1;
         }
-        return \mc\signed_byte(\mc\byte($reg));
+        return \mc\gradient($reg);
     }
 
     /**

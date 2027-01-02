@@ -98,16 +98,16 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
     private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
         $cellKey = $cell;
-        $size = count($gradients);
+        $size = $cell->GetSize() + 1;
 
         // Initialize state for new cell
         if (!isset($this->t[$cellKey])) {
-            $this->t[$cellKey] = 0;
+            $this->t[$cellKey] = [0, 0];
             $this->m[$cellKey] = array_fill(0, $size, 0.0);
             $this->v[$cellKey] = array_fill(0, $size, 0.0);
         }
 
-        $t = ++$this->t[$cellKey];
+        $t = ++$this->t[$cellKey][0];
         $beta1 = $this->beta1;
         $beta2 = $this->beta2;
         $oneMinusBeta1 = 1.0 - $beta1;
@@ -125,6 +125,11 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
         try {
             $deltas = [];
             foreach ($gradients as $i => $g) {
+                // Weight-only calls leave the bias moments and their clock frozen.
+                if ($i === $size - 1 && ($biasTime = ++$this->t[$cellKey][1]) !== $t) {
+                    $biasCorrection1 = 1.0 - pow($beta1, $biasTime);
+                    $biasCorrection2 = 1.0 - pow($beta2, $biasTime);
+                }
                 $m[$i] = $beta1 * $m[$i] + $oneMinusBeta1 * $g;
                 $v[$i] = $beta2 * $v[$i] + $oneMinusBeta2 * ($g * $g);
                 $mHat = $m[$i] / $biasCorrection1;
@@ -143,6 +148,7 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
 
     public function reset(): void
     {
+        $this->remainders = null;
         $this->m = new \WeakMap();
         $this->v = new \WeakMap();
         $this->t = new \WeakMap();
@@ -150,6 +156,7 @@ class Adam extends AbstractOptimizer implements BiasAwareOptimizer
 
     public function __clone()
     {
+        if ($this->remainders) $this->remainders = clone $this->remainders;
         $this->m = clone $this->m;
         $this->v = clone $this->v;
         $this->t = clone $this->t;

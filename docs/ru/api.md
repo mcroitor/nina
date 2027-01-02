@@ -1,4 +1,4 @@
-# Справочник NiNa — `experiment/char`
+# Справочник NiNa — `experiment/char-wide`
 
 PHP 8.3 или новее. Начните с [примера обучения](../byte-arithmetic.md).
 Классы ядра находятся в `mc\nina`. Для активаций, оптимизаторов и функций
@@ -10,7 +10,7 @@ PHP 8.3 или новее. Начните с [примера обучения](.
 Имена типов сокращены до имени класса.
 
 ```signatures
-Cell::__construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0)
+Cell::__construct(string $name, array $dna, ?ActivationFunction $activationFunction = null, int $bias = 0, int $shift = 0)
 Cell::Create(string $name, int $size, int $value = 0, ?ActivationFunction $activationFunction = null, int $bias = 0): Cell
 Cell::CalculateRaw(array $values): int
 Cell::Calculate(array $values): int
@@ -40,8 +40,8 @@ Network::calculateSparse(SparseVector $input): array
 и обнуляет смещения.
 
 Веса и смещения ограничены диапазоном 0…255. `applyDeltas()` принимает
-знаковые приращения, `updateWeights()` — градиенты в байтовой записи.
-`CalculateRaw()` вычисляет сумму произведений со смещением по модулю 256.
+знаковые приращения, `updateWeights()` — знаковые целочисленные градиенты.
+`CalculateRaw()` вычисляет `bias + round(Σ xᵢwᵢ / 2^shift)`, `shift` от 0 до 30.
 `Calculate()` применяет активацию. `ForwardPass()` дополнительно кеширует
 вход, сумму и результат. После изменения параметров нужен новый проход.
 
@@ -119,7 +119,7 @@ MSE и CrossEntropy приведены в [описании арифметики
 ```signatures
 Network::Json(): string
 Network::Load(string $json): Network
-vector\SparseVector::__construct(int $dimension, array $values)
+vector\SparseVector::__construct(int $dimension, array $values, bool $gradient = false)
 vector\SparseVector::fromDense(array $values): SparseVector
 vector\SparseVector::toDense(): array
 text\HashingEncoder::__construct(int $dimension = 4096, int $n = 3, string $normalization = 'l2')
@@ -130,7 +130,8 @@ serialization\BinaryModelSerializer::load(string $path): Network
 serialization\BinaryModelSerializer::loadWithDigest(string $path): array
 ```
 
-Поддерживаются только NINA 2.0 и JSON с целыми весами и смещениями 0…255.
+Поддерживаются только NINA 2.1 и JSON с `format: "nina-wide-2.1"` в каждом
+нейроне, обязательными `activation`, `shift`, целыми весами и смещениями 0…255.
 Для вещественных моделей требуется обучение с нуля.
 `loadWithDigest()` возвращает сеть, двоичный SHA-256 и размер файла.
 

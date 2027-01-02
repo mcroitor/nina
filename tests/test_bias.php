@@ -27,7 +27,7 @@ $c = new Cell('a', [5, 2], new Sigmoid(), 128);
 $network = new Network('n', [new Layer('l', [$c])]);
 $t = new BackpropagationTrainer($network, new MeanSquaredError(), 0.1);
 $g = $t->computeParameterGradients([0, 0], [130]);
-biasCheck($c->getLastActivation() === 128 && $g['weights'] === [[[0, 0]]] && $g['biases'] === [[240]], 'B2');
+biasCheck($c->getLastActivation() === 128 && $g['weights'] === [[[0, 0]]] && $g['biases'] === [[-16]], 'B2');
 $t->trainSingle([0, 0], [130]);
 biasCheck($c->getBias() === 130 && $c->GetDna() === [5, 2] && $c->Calculate([0, 0]) > 128, 'B2 SGD');
 biasCheck($c->Born(0)->getBias() === 130, 'Born');

@@ -35,7 +35,7 @@ class CrossEntropy implements LossFunction
         $gradients = [];
         $mass = max(1, (int) array_sum($target));
         foreach ($predicted as $i => $p) {
-            $gradients[] = byte(rounded_div(-\mc\LOGIT_SCALE * (int) $target[$i], $mass * max(1, (int) $p)));
+            $gradients[] = rounded_div(-\mc\LOGIT_SCALE * (int) $target[$i], $mass * max(1, (int) $p));
         }
         return $gradients;
     }
@@ -56,13 +56,18 @@ class CrossEntropy implements LossFunction
         if (count($logits) !== count($predicted)) {
             throw ValidationException::invalidArraySize('logits', count($logits), count($predicted));
         }
-        $loss = $this->calculate($predicted, $target);
+        return [$this->calculate($predicted, $target), $this->logitGradient($predicted, $target)];
+    }
+
+    public function logitGradient(array $predicted, array $target): array
+    {
+        self::validateInputs($predicted, $target);
         $mass = (int) array_sum($target);
         $delta = [];
         foreach ($predicted as $i => $p) {
-            $delta[] = $mass === 0 ? 0 : byte((int) $p - rounded_div(MAX_WEIGHT * (int) $target[$i], $mass));
+            $delta[] = $mass === 0 ? 0 : (int) $p - rounded_div(MAX_WEIGHT * (int) $target[$i], $mass);
         }
-        return [$loss, $delta];
+        return $delta;
     }
 
     public function getName(): string
@@ -77,7 +82,7 @@ class CrossEntropy implements LossFunction
             'abbreviation' => 'CE',
             'range' => [0, MAX_WEIGHT],
             'formula' => 'weighted mean of round(-16 * ln(max(p, 1) / 255))',
-            'derivative_formula' => 'round(-16 * target / (sum(target) * max(p, 1))) mod 256',
+            'derivative_formula' => 'round(-16 * target / (sum(target) * max(p, 1)))',
         ];
     }
 }

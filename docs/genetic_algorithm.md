@@ -30,9 +30,6 @@ has distance zero. Equal scores preserve the current winner.
 
 `TrainBatch()` accepts `[input, target]` or `input`/`target` records. It scores
 the mean distance over **only the first eight pairs** or all pairs if fewer.
-If the first pair contains two arrays, a child of the current winner replaces
-candidate zero after one epoch of Adam with MSE on this subset. This child
-uses at least 1% mutation even if the configured rate is zero. Small Adam
-steps may round to zero. Both training methods regenerate the population
+Both training methods regenerate the population
 from the winner. See [Trainer](../src/mc/nina/trainer.php) and
 [earlier versions](genetic_algorithm-float.md).

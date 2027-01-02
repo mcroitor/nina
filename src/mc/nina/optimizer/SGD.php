@@ -72,7 +72,7 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
     private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
         $cellKey = $cell;
-        $size = count($gradients);
+        $size = $cell->GetSize() + 1;
         if ($this->momentum > 0.0 && !isset($this->velocities[$cellKey])) {
             $this->velocities[$cellKey] = array_fill(0, $size, 0.0);
         }
@@ -98,13 +98,30 @@ class SGD extends AbstractOptimizer implements BiasAwareOptimizer
         $this->commitDeltas($cell, $deltas);
     }
 
+    /** @internal Plain SGD only; sparse training validates the optimizer configuration. */
+    public function updateSparse(Cell $cell, array $row, int $db, float $rate): void
+    {
+        $this->validateLearningRate($rate);
+        $steps = [];
+        foreach ($row as $i => $g) {
+            if (!is_int($i) || $i < 0 || $i >= $cell->GetSize() || !is_int($g)) {
+                throw new \InvalidArgumentException('Invalid sparse gradient');
+            }
+            $steps[$i] = -$rate * $g;
+        }
+        $steps[$cell->GetSize()] = -$rate * $db;
+        $this->commitDeltas($cell, $steps, true);
+    }
+
     public function reset(): void
     {
+        $this->remainders = null;
         $this->velocities = new \WeakMap();
     }
 
     public function __clone()
     {
+        if ($this->remainders) $this->remainders = clone $this->remainders;
         $this->velocities = clone $this->velocities;
     }
 }

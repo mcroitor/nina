@@ -84,15 +84,13 @@ function diagnose(): array
 function cow(int $n, string $path, bool $held, string $optimizer): int
 {
     $opt = new $optimizer();
-    // The dot product wraps to zero for these widths; keep ReLU's derivative active.
+    // Only the first feature is active, keeping the sum inside ReLU's linear region.
     $cell = new ProbeCell('out', array_fill(0, $n, 64), bias: 2);
     $values = array_fill(0, $n, 1);
     if ($path === 'trainer') {
-        $hidden = [];
-        for ($i = 0; $i < $n; ++$i) {
-            $hidden[] = new Cell("h$i", [1]);
-        }
-        $net = new Network('bench', [new Layer('h', $hidden), new Layer('o', [$cell])]);
+        $input = array_fill(0, $n, 0);
+        $input[0] = 1;
+        $net = new Network('bench', [new Layer('o', [$cell])]);
         $trainer = new BackpropagationTrainer($net, new MeanSquaredError(), 1, $opt);
     }
     // Warm up stateful optimizers before the measured update.
@@ -105,9 +103,9 @@ function cow(int $n, string $path, bool $held, string $optimizer): int
         match ($path) {
             'direct' => $cell->applyDeltas($values),
             'update' => $opt->update($cell, $values, 1),
-            'trainer' => $trainer->backwardPass($trainer->forwardPass([1]), [10 + 14 * $step]),
+            'trainer' => $trainer->backwardPass($trainer->forwardPass($input), [67 + 12 * $step]),
         };
-        if ($cell->GetValue(0) === $old || ($held && $snapshot !== array_fill(0, $n, $old))
+        if ($cell->GetValue(0) === $old || ($held && ($snapshot[0] !== $old || count($snapshot) !== $n))
             || ($path === 'direct' && $cell->GetDna() !== array_fill(0, $n, 65))) {
             throw new \RuntimeException("COW control failed: $optimizer $path step=$step old=$old new={$cell->GetValue(0)}");
         }

@@ -28,9 +28,9 @@ function makeNetwork(int $width, int $depth): Network
         for ($c = 0; $c < $width; ++$c) {
             $weights = [];
             for ($w = 0; $w < $width; ++$w) {
-                $weights[] = mt_rand(1, max(1, intdiv(\mc\MAX_WEIGHT, $width)));
+                $weights[] = mt_rand(1, max(1, intdiv(255, $width)));
             }
-            $cells[] = new Cell("$l:$c", $weights);
+            $cells[] = new Cell("$l:$c", $weights, null, 0);
         }
         $layers[] = new Layer("l$l", $cells);
     }
@@ -198,6 +198,7 @@ function run(array $cfg): array
         default => $prediction,
     };
     return [
+        'arithmetic' => defined('mc\MODEL_FORMAT') ? \mc\MODEL_FORMAT : (defined('mc\MAX_WEIGHT') ? 'byte-modular' : 'float'),
         ...(isset($kernel) ? ['averaging_kernel' => $kernel] : []),
         'metrics' => $metrics, 'energy' => $power, 'peak_scope' => $section ? 'section' : 'process',
         'work' => [

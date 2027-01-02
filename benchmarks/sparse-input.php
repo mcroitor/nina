@@ -26,9 +26,9 @@ function scenario(array $shape): array
         for ($j = 0; $j < $width; ++$j) {
             $row = [];
             for ($i = 0; $i < $shape[$l]; ++$i) {
-                $row[] = mt_rand(-100, 100) / 1000;
+                $row[] = mt_rand(0, 3);
             }
-            $cell = new Cell("c$j", $row, $relu, 0.125);
+            $cell = new Cell("c$j", $row, $relu, 1);
             $cells[] = $cell;
             $weights[$l][] = $cell->GetDna();
         }
@@ -42,7 +42,7 @@ function scenario(array $shape): array
     foreach ([0, 1, 16, 64, 256, intdiv($d, 2), $d] as $k) {
         $map = [];
         foreach (array_slice($indices, 0, $k) as $i) {
-            $map[$i] = mt_rand(1, 100) / 100;
+            $map[$i] = mt_rand(1, 5);
         }
         $prepare = fn() => new SparseVector($d, $map);
         $x = $prepare();
@@ -56,7 +56,7 @@ function scenario(array $shape): array
                 $out = [];
                 $size = count($input);
                 foreach ($matrix as $row) {
-                    $sum = 0.125;
+                    $sum = 1;
                     for ($i = 0; $i < $size; ++$i) {
                         $sum += $input[$i] * $row[$i];
                     }

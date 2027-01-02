@@ -124,25 +124,24 @@ function test_gradient_clipping(): bool {
 /**
  * Test solving the XOR Problem with Backpropagation
  * 
- * A pair of learned half-modulus weights cancels on input [1, 1].
+ * Learn two Softmax scores from a saturated indicator and a bit count.
  */
 function test_solve_xor_problem(): bool {
     $result = true;
 
-    $outputCell = new Cell("out", [129, 129]);
-    $network = new Network("xor_solver", [new Layer("output", [$outputCell])]);
-    $xorData = [[[0, 0], [0]], [[0, 1], [128]], [[1, 0], [128]], [[1, 1], [0]]];
-    $trainer = new BackpropagationTrainer($network, new MeanSquaredError(), 0.5);
+    require_once __DIR__ . '/../examples/xor.php';
+    [$trainer, $xorData] = xorExperiment();
+    $network = $trainer->getNetwork();
 
     // Train on XOR data
-    $losses = $trainer->trainBatch($xorData, 10, 0);
+    $losses = $trainer->trainBatch($xorData, 100, null, 4);
 
     $finalLoss = end($losses);
-    $result = Assert::True($losses[0] > 0 && $finalLoss === 0, 'XOR loss fell to zero') && $result;
+    $result = Assert::True($losses[0] > $finalLoss && $finalLoss <= 2, 'XOR loss decreased') && $result;
 
     // Verify all 4 XOR truth table predictions
     foreach ($xorData as [$input, $expected]) {
-        $result = Assert::StrongEqual($expected, $network->Calculate($input)) && $result;
+        $result = Assert::StrongEqual($expected[1] === 255, $network->Calculate($input)[1] >= 128) && $result;
     }
 
     return $result;

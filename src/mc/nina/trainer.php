@@ -10,15 +10,15 @@ use function mc\euclidean_distance;
 
 /**
  * Neural network trainer for genetic algorithm-based learning
- * 
+ *
  * Creates a population of networks based on a base network and evolutionarily
  * improves their performance based on training data. Uses Euclidean distance
  * to evaluate prediction quality.
- * 
+ *
  * @package mc\nina
  * @author Mihail Croitor
  * @version 1.0
- * 
+ *
  * @example
  * ```php
  * $network = Network::Create('demo', 1, 5);
@@ -35,16 +35,16 @@ class Trainer
 
     /**
      * Creates a new trainer with a population of networks based on the source network
-     * 
+     *
      * Initializes the trainer with the specified network as the best and creates
      * a population of mutated copies of this network for evolutionary learning.
-     * 
+     *
      * @param Network $network Base neural network for training
      * @param int $pull Population size (1-1000)
      * @param int|float $mutationRate Percentage; fractions strictly between 0 and 1 are scaled by 100
-     * 
+     *
      * @throws TrainingException If the population size is incorrect
-     * 
+     *
      * @example
      * ```php
      * $network = Network::Create('demo', 1, 1);
@@ -76,9 +76,9 @@ class Trainer
 
     /**
      * Returns all networks in the population
-     * 
+     *
      * @return array<Network> Array of all networks in the population
-     * 
+     *
      * @example
      * ```php
      * $trainer = new Trainer($network, 10);
@@ -92,13 +92,13 @@ class Trainer
 
     /**
      * Returns a network by index from the population
-     * 
+     *
      * @param int $index Network index in the population (from 0 to number of networks - 1)
-     * 
+     *
      * @return Network Network at the specified index
-     * 
+     *
      * @throws ValidationException If the index is outside the valid range
-     * 
+     *
      * @example
      * ```php
      * $trainer = new Trainer($network, 10);
@@ -121,16 +121,16 @@ class Trainer
 
     /**
      * Tests network performance on input/expected data pair
-     * 
+     *
      * Uses Euclidean distance to measure the difference between
      * predicted and expected results. Lower value means better performance.
-     * 
+     *
      * @param Network $network Network to test
      * @param string $input Input data for prediction
      * @param string $expected Expected result
-     * 
+     *
      * @return float Euclidean distance between predicted and expected byte vectors
-     * 
+     *
      * @throws ComputationException If computation result is invalid
      * @throws TrainingException If testing failed
      */
@@ -177,16 +177,16 @@ class Trainer
 
     /**
      * Trains the population of networks on input/expected data pair
-     * 
+     *
      * Tests all networks in the population and selects the best one based on results.
      * Then creates a new population based on the best network with mutations.
      * The process repeats for evolutionary performance improvement.
-     * 
+     *
      * @param string|array $input Input data for training
      * @param string|array $expected Expected result
-     * 
+     *
      * @throws TrainingException If input data is invalid or training failed
-     * 
+     *
      * @example
      * ```php
      * $trainer = new Trainer($network, 20);
@@ -283,19 +283,6 @@ class Trainer
             return $totalScore / count($evalPairs);
         };
 
-        // Include a memetic (guided variation) candidate in the population if inputs are numeric arrays
-        if (!empty($this->networks) && is_array($pairs[0][0]) && is_array($pairs[0][1])) {
-            $guidedCandidate = $this->best_network->Born(max(1, (int) ($this->mutationRate / 2)));
-            $guidedTrainer = new BackpropagationTrainer(
-                $guidedCandidate,
-                new \mc\nina\loss\MeanSquaredError(),
-                max(0.001, min(0.05, $this->mutationRate / 1000.0)),
-                new \mc\nina\optimizer\Adam()
-            );
-            $guidedTrainer->trainBatch($screeningPairs, 1);
-            $this->networks[0] = $guidedTrainer->getTrainedNetwork();
-        }
-
         $best = $this->best_network;
         $bestScore = $evaluateSubset($best, $screeningPairs);
 
@@ -318,12 +305,12 @@ class Trainer
 
     /**
      * Returns the best network from the population
-     * 
+     *
      * After each training cycle, the best network is updated based on
      * testing results of the entire population.
-     * 
+     *
      * @return Network Current best neural network
-     * 
+     *
      * @example
      * ```php
      * $trainer = new Trainer($network, 15);

@@ -10,7 +10,7 @@ class Sigmoid implements ActivationFunction
 
     public function activate(int $x): int
     {
-        return self::logistic(\mc\byte($x) - (\mc\WEIGHT_MODULUS >> 1));
+        return self::logistic(\mc\saturate($x) - (\mc\WEIGHT_MODULUS >> 1));
     }
 
     public function derivative(int $x): int

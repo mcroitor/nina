@@ -365,10 +365,12 @@ class Layer {
         foreach ($this->cellsInOrder() as $cell) {
             // Legacy Layer::Json used virtual getters for subclasses.
             $data["cells"][] = get_class($cell) === Cell::class ? $cell->toArray() : [
+                'format' => \mc\MODEL_FORMAT,
                 "name"=> $cell->GetName(),
                 "dna" => $cell->GetDna(),
                 "activation" => $cell->GetActivationFunction()->getName(),
                 'bias' => $cell->getBias(),
+                'shift' => $cell->shift,
             ];
         }
         

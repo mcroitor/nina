@@ -242,8 +242,7 @@ function test_layer_mixed_activations(): bool {
     $input = [-1.0, 1.0]; // Negative and positive values
     $output = $layer->Calculate($input);
     
-    // Weighted sums wrap before activation: -2, 1, -1 become 254, 1, 255.
-    $result = Assert::Equal(254, $output[0]) && $result;
+    $result = Assert::Equal(255, $output[0]) && $result;
     $result = Assert::Equal(0, $output[1]) && $result;
     $result = Assert::Equal(255, $output[2]) && $result;
     

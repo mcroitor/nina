@@ -81,7 +81,12 @@ function report(array $config, string $a, string $b, int $pairs): array
                     $run = ['metrics' => $run];
                 } else {
                     $reference ??= $run;
-                    if ($reference['work'] !== $run['work'] || $reference['runtime'] !== $run['runtime']) {
+                    $kind = $run['arithmetic'];
+                    $byArithmetic[$kind] ??= $run['work'];
+                    $out['arithmetic'][$kind] = $byArithmetic[$kind];
+                    $work = ['units', 'epochs', 'updates'];
+                    if ($byArithmetic[$kind] !== $run['work'] || $reference['runtime'] !== $run['runtime']
+                        || array_intersect_key($reference['work'], array_flip($work)) !== array_intersect_key($run['work'], array_flip($work))) {
                         throw new \RuntimeException('Different work, predictions, loss or runtime across runs');
                     }
                 }

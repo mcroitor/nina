@@ -7,10 +7,10 @@ use mc\nina\{Cell, Layer, Network};
 use mc\nina\activation\{ReLU, Sigmoid, Tanh, Softmax};
 use mc\nina\exception\SerializationException;
 
-/** Read and write byte parameters (NINA 2.0). */
+/** Read and write byte parameters (NINA 2.1). */
 final class BinaryModelSerializer
 {
-    private const BYTE_HEADER = "NINA\x02\x00\x00\x00";
+    private const BYTE_HEADER = "NINA\x02\x01\x00\x00";
     private const ACTIVATIONS = [1 => ReLU::class, Sigmoid::class, Tanh::class, Softmax::class];
     private const CHUNK = 1024;
 
@@ -44,20 +44,6 @@ final class BinaryModelSerializer
         return $value;
     }
 
-    private static function isList(array $dna): bool
-    {
-        if (function_exists('array_is_list')) {
-            return array_is_list($dna);
-        }
-        $i = 0;
-        foreach ($dna as $key => $_) {
-            if ($key !== $i++) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     public function save(Network $network, string $path, bool $overwrite = false): void
     {
         ModelFile::write($path, $overwrite, function ($stream) use ($network) {
@@ -87,9 +73,9 @@ final class BinaryModelSerializer
                     $d = count($dna);
                     $s->require($d > 0 && $d <= $weights, 'weight count');
                     $weights -= $d;
-                    $keyed = !self::isList($dna);
+                    $keyed = !array_is_list($dna);
                     $bias = $cell->getBias();
-                    $flags = (int)$keyed | 2;
+                    $flags = (int)$keyed | 2 | ($cell->shift << 2);
                     $s->write(pack('CCV', $id, $flags, $d));
                     $chunk = [];
                     foreach ($dna as $key => $weight) {
@@ -136,7 +122,7 @@ final class BinaryModelSerializer
             $size = fstat($stream)['size'] ?? -1;
             $s = new BinaryStream($stream, $size, $digest);
             $s->require($size >= 16 && $size <= $this->maxBytes, 'file size');
-            $s->require($s->read(8) === self::BYTE_HEADER, 'expected NINA 2.0 with zero flags');
+            $s->require($s->read(8) === self::BYTE_HEADER, 'expected NINA 2.1 with zero flags');
             $n = $s->u32();
             $s->require($n > 0 && $n <= $this->maxLayers && $n <= intdiv($s->remaining(), 21), 'layer count');
             $name = $this->getString($s);
@@ -158,7 +144,8 @@ final class BinaryModelSerializer
                     $s->require(isset(self::ACTIVATIONS[$id]), 'activation');
                     $class = self::ACTIVATIONS[$id];
                     $flags = ord($s->read(1));
-                    $s->require($flags === 2 || $flags === 3, 'expected byte DNA with bias');
+                    $shift = $flags >> 2;
+                    $s->require(($flags & 2) && $shift <= 30, 'expected byte DNA with bias and valid shift');
                     $layout = $flags & 1;
                     $d = $s->u32();
                     $remaining = $s->remaining() - 1;
@@ -168,7 +155,7 @@ final class BinaryModelSerializer
                     $s->require($d === $expectedWidth, 'incompatible input width');
                     $dna = $this->readDna($s, $layout, $d);
                     $bias = ord($s->read(1));
-                    $cells[] = new Cell($cellName, $dna, new $class(), $bias);
+                    $cells[] = new Cell($cellName, $dna, new $class(), $bias, $shift);
                     unset($dna);
                 }
                 $layers[] = new Layer($layerName, $cells);
@@ -202,7 +189,7 @@ final class BinaryModelSerializer
             $s->require(!isset($dna[$key]), 'duplicate key');
             $dna[$key] = ord($s->read(1));
         }
-        $s->require(!self::isList($dna), 'non-canonical list');
+        $s->require(!array_is_list($dna), 'non-canonical list');
         return $dna;
     }
 }

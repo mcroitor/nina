@@ -7,10 +7,10 @@ use InvalidArgumentException;
 
 final readonly class SparseVector
 {
-    /** @var array<int,int> Nonzero bytes in ascending index order. */
+    /** @var array<int,int> Input bytes or signed gradient coordinates, in index order. */
     private array $entries;
 
-    public function __construct(private int $dimension, array $values)
+    public function __construct(private int $dimension, array $values, private bool $gradient = false)
     {
         if ($dimension < 1) {
             throw new InvalidArgumentException('Dimension must be positive');
@@ -23,7 +23,7 @@ final readonly class SparseVector
             if ((!is_int($value) && !is_float($value)) || !is_finite($value)) {
                 throw new InvalidArgumentException("Expected a finite number at index $index");
             }
-            $value = \mc\byte($value);
+            $value = $gradient ? \mc\gradient($value) : \mc\byte($value);
             if ($value !== 0) {
                 $entries[$index] = $value;
             }
@@ -44,6 +44,15 @@ final readonly class SparseVector
 
     public function entries(): array
     {
+        return $this->entries;
+    }
+
+    /** @internal Signed gradient coordinates must never bypass byte conversion. */
+    public function inputEntries(): array
+    {
+        if ($this->gradient) {
+            throw new InvalidArgumentException('A gradient vector cannot be used as input');
+        }
         return $this->entries;
     }
 

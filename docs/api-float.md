@@ -171,7 +171,7 @@ Subclasses defining any new method name need compatible signatures. The binary w
 
 Any enabled bias selects NINA 1.1. Readers limited to 1.0 cannot load it. JSON omits disabled biases and accepts a missing key or null. A numeric zero enables a trainable parameter. Older JSON readers may discard this parameter.
 
-Constructor limits (positive u32 within PHP integer range) are `maxBytes=16777216`, `maxNameBytes=65536` per name or DNA key, `maxLayers=4096`, `maxCells=32768` and `maxWeights=500000` per model. Adjust these to fit available memory; associative keys have higher overhead. Weight chunks contain at most 1024 doubles. Compare with the [NINA 2.0 layout](api.md#nina-20-layout).
+Constructor limits (positive u32 within PHP integer range) are `maxBytes=16777216`, `maxNameBytes=65536` per name or DNA key, `maxLayers=4096`, `maxCells=32768` and `maxWeights=500000` per model. Adjust these to fit available memory; associative keys have higher overhead. Weight chunks contain at most 1024 doubles. Compare with the [NINA 2.1 layout](api.md#nina-21-layout).
 
 `tools/convert_model.php --input=PATH --output=PATH --to=json|nina [--force]` rejects path aliases, unknown activations and unsupported metadata. JSON import accepts UTF-8, numeric weights, at most 16 MiB, nesting depth 16, 650000 commas and 80000 opening brackets/braces (including strings). Export checks weights after decoding with round-trip precision. Negative zero may lose its sign. Exit codes: 0 success, 2 usage, 1 failure. Diagnostics go to stderr. Use the [quick start](../QUICKSTART.md#model-files) for commands.
 

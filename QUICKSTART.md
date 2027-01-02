@@ -33,14 +33,14 @@ The final two steps demonstrate saturation at both boundaries.
 ## Model files
 
 `Network::Load($net->Json())` copies the parameters through JSON.
-`mc\nina\serialization\BinaryModelSerializer` writes NINA 2.0. Keep the
-originals when importing 1.x: rounding and clamping change old weights.
+`mc\nina\serialization\BinaryModelSerializer` writes NINA 2.1. Retrain
+older models; the loader rejects NINA 1.x, 2.0 and unversioned JSON.
 See [model serialization](docs/api.md#model-serialization).
 
 ## Troubleshooting
 
 - If weights stay unchanged, inspect `computeParameterGradients()` and the
-  learning rate. Corrections below half a unit round to zero. Zero-initialized
+  learning rate. Optimizers accumulate corrections in units of 1/65536. Zero-initialized
   ReLU cells have derivative zero at zero.
 - Match the target width to the last layer. Use whole numbers from 0 to 255.
 - Check `php -v` and the current working directory if the autoloader fails.

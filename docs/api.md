@@ -1,4 +1,4 @@
-# NiNa API — `experiment/char`
+# NiNa API — `experiment/char-wide`
 
 PHP 8.3+. Run each example separately from the repository root.
 The public classes below are in `mc\nina` unless a subnamespace is shown.
@@ -17,9 +17,10 @@ Use dense zero-based lists for computation. Bias cannot be disabled.
 |---|---|
 | DNA and bias | Clamp integers to `[0, 255]`; reject out-of-range imports |
 | `applyDeltas()` | Add a rounded signed amount, then clamp; `+255` adds 255 |
-| `updateWeights()` | Decode gradient bytes as signed, multiply by the negative learning rate, then apply deltas |
-| Network inputs, `CalculateRaw()`, gradient components | Modulo 256; `−1` becomes 255 |
-| `Calculate()` | Apply the activation to the wrapped weighted sum including bias |
+| `updateWeights()` | Multiply signed gradients by the negative learning rate, then apply deltas directly |
+| Network inputs | Modulo 256; `−1` becomes 255 |
+| `CalculateRaw()` | `bias + round(dot / 2^shift)` using a wide integer sum; constructor `shift` defaults to 0 |
+| `Calculate()` | Apply the activation to the scaled sum including bias |
 | MSE | Clamp the rounded mean of squared errors to 255 |
 
 `ForwardPass()` caches the inputs, sum and output. Read them with
@@ -46,14 +47,14 @@ zeros or discards excess values. `GetLayerSize()` counts first-layer cells;
 All built-ins implement `activation\ActivationFunction`. `activate(int $x)`
 and `derivative(int $x)` return integers. `getRange()` returns `[0, 255]`.
 For `z = (x − 128) / 16`, Sigmoid approximates `255 / (1 + exp(−z))` and
-Tanh approximates `255 × (1 + tanh(z)) / 2`. ReLU preserves unsigned inputs.
+Tanh approximates `255 × (1 + tanh(z)) / 2`. ReLU clamps to 0…255.
 Derivatives approximate continuous slopes before rounding.
 
 Built-in Softmax cells in one layer form a group, even in mixed layers.
 `activateVector()` distributes 255 units by largest remainder, breaking ties
 in input order. A singleton returns 255 and has zero derivative.
 `getActivationDerivative()` returns the diagonal term; `derivativeVector()`
-returns the whole Jacobian with negative coefficients encoded modulo 256.
+returns the rounded signed Jacobian.
 Custom `Cell` subclasses cannot supply built-in grouped Softmax logits.
 
 ## Multiclass training and bias
@@ -92,7 +93,7 @@ updates append to `getLossHistory()`. A partial batch uses its actual size.
 `computeGradients()` returns weight gradients by layer, cell and input index.
 `computeParameterGradients()` returns `weights` and `biases` for every cell.
 Neither method updates parameters. The optimizer
-interprets bytes 128…255 as −128…−1. Clipping applies per cell to weights and
+uses signed integer gradients and fixed-point residuals. Clipping applies per cell to weights and
 bias together, first by value and then by norm. Mini-batches average signed
 gradients before a second clipping pass. Learning rates and optimizer moments
 retain floating-point precision. L1 and L2 apply only to weights.
@@ -172,6 +173,7 @@ echo $trainer->trainSparseSingle($x, [4]), PHP_EOL;
 1
 ```
 
+Signed sparse gradient vectors cannot be reused as external input.
 `computeSparseParameterGradients()` accepts any optimizer; only first-layer
 weight rows are sparse. Sparse updates require built-in SGD with zero momentum,
 Nesterov off and zero L1/L2. Otherwise call `toDense()` and `trainBatch()`.
@@ -195,10 +197,11 @@ string to raw bytes, calls `Calculate()` and returns a binary string.
 ## Model serialization
 
 `Cell`, `Layer` and `Network` expose `Json()`, `Load()`, `toArray()` and
-`fromArray()`. A missing JSON bias defaults to zero. Explicit `null` is invalid.
-Call `save()` on a `serialization\BinaryModelSerializer` instance to write NINA 2.0, one byte per
+`fromArray()`. Each JSON cell requires `format: "nina-wide-2.1"`, `name`, `dna`,
+`activation`, `bias` and `shift`. Unversioned models are rejected.
+Call `save()` on a `serialization\BinaryModelSerializer` instance to write NINA 2.1, one byte per
 weight and bias. It requires a local destination directory and defaults
-to no overwrite. `load()` accepts only NINA 2.0. JSON weights and biases
+to no overwrite. `load()` accepts only NINA 2.1. JSON weights and biases
 must be integers from 0 to 255. Retrain floating-point models from scratch.
 `loadWithDigest()` returns `[network, raw SHA-256, byte count]`. CRC32B checks
 accidental corruption. The writer requires standard classes and built-in activations.
@@ -208,16 +211,16 @@ Default reader/writer limits: 16777216 bytes, 65536 bytes per name or DNA key,
 `exception\SerializationException`. For the binary checks run
 `php tests/test_byte_arithmetic.php`.
 
-### NINA 2.0 layout
+### NINA 2.1 layout
 
 Counts and byte lengths are unsigned 32-bit little-endian integers. A string
 is a length followed by that many bytes. Fields occur in this order:
 
-1. Eight bytes `4E 49 4E 41 02 00 00 00`, layer count and network name.
+1. Eight bytes `4E 49 4E 41 02 01 00 00`, layer count and network name.
 2. For each layer: name and cell count, then its cells in order.
 3. For each cell: name, one activation byte (1 ReLU, 2 Sigmoid, 3 Tanh,
    4 Softmax), one flags byte and weight count. Bit 0 selects keyed DNA;
-   bit 1 must be set. All higher bits must be zero.
+   bit 1 must be set. The remaining bits encode `shift` in 0…30.
 4. Each weight occupies one byte. For keyed DNA, precede each value with
    a key type byte (0 integer, 1 string) and a length-prefixed key string.
    The required bias byte follows the last weight of that cell.

@@ -31,7 +31,7 @@ $v = new SparseVector(5, [4 => -1, 0 => 2, 2 => -0.0]);
 checkSparse($v->entries() === [0 => 2, 4 => 255] && $v->nnz() === 2, 'SI-A entries');
 $cell = new Cell('relu', [3, 1, 0, 2, 4], null, 3);
 $net = new Network('test', [new Layer('first', [$cell])]);
-checkSparse($net->calculateSparse($v) === [5], 'SI-A ReLU');
+checkSparse($net->calculateSparse($v) === [255], 'SI-A ReLU');
 checkSparse($net->calculateSparse(new SparseVector(5, [])) === [3], 'SI-A bias');
 
 rejectSparse(fn() => new SparseVector(0, []));
@@ -52,7 +52,8 @@ rejectSparse(fn() => $net->calculateSparse($copy));
 $cell->setDna([1 => 1, 2, 3, 4, 5]);
 rejectSparse(fn() => $net->calculateSparse($v));
 $cell->setDna([1, 2, 3, 4, 5]);
-checkSparse($net->calculateSparse($v) === [0], 'updated weights');
+checkSparse($net->calculateSparse($v) === [255], 'updated weights');
+checkSparse($net->calculateSparse(new SparseVector(5, [0 => 2])) === [5], 'updated unsaturated weights');
 $custom = new class('custom', [1]) extends Cell {};
 $layer = new class('custom', [$custom]) extends Layer {};
 foreach ([$layer, new Layer('custom', [$custom]), new Layer('bad', [new Cell('x', [1]), $cell])] as $bad) {
@@ -83,7 +84,7 @@ try {
         $net = new Network('mixed', [$first, $last]);
         $binary = new BinaryModelSerializer();
         $binary->save($net, $path);
-        checkSparse(file_get_contents($path, false, null, 0, 6) === "NINA\x02\x00", 'SI-D version');
+        checkSparse(file_get_contents($path, false, null, 0, 6) === "NINA\x02\x01", 'SI-D version');
         $models = [new Network('one', [$first]), $net, Network::Load($net->Json()), $binary->load($path)];
         unlink($path);
         foreach ([0, 1, 2, 3, 4, 5] as $k) {
@@ -104,7 +105,7 @@ try {
             if ($model === $net) {
                 $model->calculateSparse($x);
             }
-            $trainer->backwardPass($prediction, [1, 0]);
+            $trainer->backwardPass($prediction, $prediction[0] > $prediction[1] ? [0, 255] : [255, 0]);
         }
         checkSparse($net->Json() !== $before && $net->Json() === $control->Json(), 'SI-D cache');
         checkSparse($net->Calculate($v->toDense()) === $net->calculateSparse($v), 'SI-D after training');
@@ -120,7 +121,7 @@ try {
 // No counter or test hook is present in the production loop.
 $code = file_get_contents(__DIR__ . '/../src/mc/nina/cell.php');
 $code = preg_replace('/\bclass Cell\b/', 'class ProductProbe', $code);
-$op = '$result = ($result + $value * $this->dna[$i]) & \mc\MAX_WEIGHT;';
+$op = '$result += $value * $this->dna[$i];';
 $code = str_replace($op, '++$GLOBALS["products"]; ' . $op, $code, $sites);
 checkSparse($sites === 1, 'SI-E update instrumentation for the product loop');
 $probe = tempnam(sys_get_temp_dir(), 'nina');

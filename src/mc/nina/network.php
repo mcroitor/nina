@@ -45,8 +45,8 @@ use mc\nina\exception\ComputationException;
  *     {
  *       "name": "layer_1",
  *       "cells": [
- *         {"name": "cell_1", "dna": [5, 3, 8]},
- *         {"name": "cell_2", "dna": [1, 7, 2]}
+ *         {"format":"nina-wide-2.1","name":"cell_1","dna":[5,3,8],"activation":"relu","bias":0,"shift":0},
+ *         {"format":"nina-wide-2.1","name":"cell_2","dna":[1,7,2],"activation":"relu","bias":0,"shift":0}
  *       ]
  *     }
  *   ]
@@ -162,8 +162,14 @@ class Network {
         
         $layers = array_values($layers);
         $width = $layers[0]->GetCell(0)->GetSize();
+        $seen = [];
         foreach ($layers as $i => $layer) {
             foreach ($layer->cellsInOrder() as $cell) {
+                $id = spl_object_id($cell);
+                if (isset($seen[$id])) {
+                    throw NetworkException::invalidArchitecture("Repeated Cell object in layer $i");
+                }
+                $seen[$id] = true;
                 if ($cell->GetSize() !== $width) {
                     throw NetworkException::invalidArchitecture(
                         "Layer {$i} cell '{$cell->GetName()}' has {$cell->GetSize()} weights, expected {$width}"

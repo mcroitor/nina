@@ -11,7 +11,7 @@ class Tanh implements ActivationFunction
     public function activate(int $x): int
     {
         // (1 + tanh(z)) / 2 = sigmoid(2z).
-        return self::logistic(2 * \mc\byte($x) - \mc\WEIGHT_MODULUS);
+        return self::logistic(2 * \mc\saturate($x) - \mc\WEIGHT_MODULUS);
     }
 
     public function derivative(int $x): int

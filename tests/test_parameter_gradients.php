@@ -59,14 +59,20 @@ function checkByteChain(Trainer $trainer, array $x, array $target): void
             } elseif (isset($group[$j])) {
                 $d = 0;
                 foreach ($group as $k => $p) {
-                    $d += $upstream[$k] * (int) round($p * (($j === $k ? 1 : 0) - $group[$j] / 255) / 16);
+                    $d += $upstream[$k] * $p * (($j === $k ? 255 : 0) - $group[$j]);
                 }
+                $d = (int) round($d / (255 * 16));
             } else {
                 $d = $cell->getActivationDerivative() * $upstream[$j];
+                if ($cell->GetActivationFunction() instanceof Sigmoid || $cell->GetActivationFunction() instanceof Tanh) {
+                    $y = $cell->getLastActivation();
+                    $factor = $cell->GetActivationFunction() instanceof Tanh ? 2 : 1;
+                    $d = round($upstream[$j] * round(65536 * $factor * $y * (255-$y) / 4080) / 65536);
+                }
             }
-            closeEnough($parameters['biases'][$i][$j], $d & 255, "$i:$j:bias");
+            closeEnough($parameters['biases'][$i][$j], $d, "$i:$j:bias");
             foreach ($cell->getLastInputs() as $k => $input) {
-                closeEnough($weights[$i][$j][$k], ($d * $input) & 255, "$i:$j:$k");
+                closeEnough($weights[$i][$j][$k], $d * $input, "$i:$j:$k");
                 $next[$k] = ($next[$k] ?? 0) + $d * $cell->GetValue($k);
             }
         }
@@ -112,7 +118,7 @@ foreach ([[0, 1], [1, 3], [1, 1], [0, 0]] as $t) {
     foreach ([$p, 255 - $p] as $j => $prob) {
         foreach ([2, 1] as $k => $input) {
             $d = array_sum($t) ? $prob - (int) round(255 * $t[$j] / array_sum($t)) : 0;
-            closeEnough($g[0][$j][$k], ($input * $d) & 255, 'S5');
+            closeEnough($g[0][$j][$k], $input * $d, 'S5');
         }
     }
     if (array_sum($t)) {
@@ -121,7 +127,7 @@ foreach ([[0, 1], [1, 3], [1, 1], [0, 0]] as $t) {
 }
 $g = $trainer->computeGradients([1000, -1000], [0, 1]);
 closeEnough($trainer->lossFromLastForward([0, 1]), 89, 'S5 saturation');
-closeEnough($g[0][0][0], 24, 'S5 saturated derivative');
+closeEnough($g[0][0][0], 232 * 255, 'S5 saturated derivative');
 $customLoss = new class extends CrossEntropy {
     public function calculate(array $predicted, array $target): int { return 7; }
     public function derivative(array $predicted, array $target): array { return [0, 0]; }
@@ -131,16 +137,16 @@ closeEnough($other->trainSingle([2, 1], [0, 1]), 7, 'Subclass loss');
 $trainer->trainSingle([2, 1], [0, 1]);
 mustFail(fn() => $trainer->backwardPass([$p, 255 - $p], [0, 1]));
 $trainer->forwardPass([2, 1]);
-// Signed gradient bytes [6, -125] and [-6, 125] give steps [-1, 13] and [1, -13].
-if ($identity->GetCell(0)->GetDna() !== [0, 13] || $identity->GetCell(1)->GetDna() !== [1, 0]) {
+// Logit gradients +131 and -131 give steps [-26, -13] and [26, 13].
+if ($identity->GetCell(0)->GetDna() !== [0, 0] || $identity->GetCell(1)->GetDna() !== [26, 14]) {
     throw new RuntimeException('SGD saturation');
 }
-closeEnough($identity->GetCell(0)->getBias(), 13, 'SGD bias');
-closeEnough($identity->GetCell(1)->getBias(), 0, 'SGD bias saturation');
-closeEnough($trainer->lossFromLastForward([0, 1]), 27, 'SGD step');
+closeEnough($identity->GetCell(0)->getBias(), 0, 'SGD bias saturation');
+closeEnough($identity->GetCell(1)->getBias(), 13, 'SGD bias');
+closeEnough($trainer->lossFromLastForward([0, 1]), 0, 'SGD step');
 
 $mixed = new Layer('mixed', [new Cell('a', [1, 0], $sm), new Cell('b', [255, 255]), new Cell('c', [0, 1], $sm)]);
-foreach ([$p, 253, 255 - $p] as $i => $v) {
+foreach ([$p, 255, 255 - $p] as $i => $v) {
     closeEnough($mixed->Calculate([2, 1])[$i], $v, 'S3 mixed');
 }
 $output = new Layer('out', [new Cell('s', [1, -1, 3], new Sigmoid()), new Cell('t', [2, 1, -1], new Tanh())]);
@@ -181,14 +187,13 @@ foreach ([1, 2, 3] as $batch) {
             foreach ($chunk as [$x, $t]) {
                 $g = $reference->computeParameterGradients($x, $t);
                 foreach ([$g['weights'][0][0][0], $g['weights'][0][1][0], ...$g['biases'][0]] as $i => $v) {
-                    $avg[$i] += $v < 128 ? $v : $v - 256;
+                    $avg[$i] += $v;
                 }
             }
             $avg = array_map(fn($sum) => (int) round($sum / count($chunk)), $avg);
             foreach ([0, 1] as $j) {
-                $layer->GetCell($j)->applyDeltas([-0.1 * $avg[$j]]);
                 $cell = $layer->GetCell($j);
-                $cell->setBias($cell->getBias() - (int) round(0.1 * $avg[2 + $j]));
+                $reference->getOptimizer()->updateWithBias($cell, [$avg[$j]], $avg[2 + $j], 0.1);
             }
         }
     }

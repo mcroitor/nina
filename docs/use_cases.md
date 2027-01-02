@@ -3,7 +3,7 @@
 ## Compare dense and sparse inputs
 
 Both paths use the same weights. A zero entry contributes nothing. The
-weighted sum wraps at 256, while updating a weight saturates at 255.
+weighted sum is 257; the activation and the updated weight saturate at 255.
 
 ```php
 <?php
@@ -19,8 +19,8 @@ echo $c->GetValue(0), PHP_EOL;
 ```
 
 ```text
-[1]
-[1]
+[255]
+[255]
 255
 ```
 

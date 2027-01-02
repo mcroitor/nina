@@ -96,7 +96,7 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
     private function stepParameters(Cell $cell, array $gradients, float $learningRate): void
     {
         $cellKey = $cell;
-        $size = count($gradients);
+        $size = $cell->GetSize() + 1;
 
         if (!isset($this->v[$cellKey])) {
             $this->v[$cellKey] = array_fill(0, $size, 0.0);
@@ -127,12 +127,14 @@ class RMSprop extends AbstractOptimizer implements BiasAwareOptimizer
 
     public function reset(): void
     {
+        $this->remainders = null;
         $this->v = new \WeakMap();
         $this->momentumBuffer = new \WeakMap();
     }
 
     public function __clone()
     {
+        if ($this->remainders) $this->remainders = clone $this->remainders;
         $this->v = clone $this->v;
         $this->momentumBuffer = clone $this->momentumBuffer;
     }

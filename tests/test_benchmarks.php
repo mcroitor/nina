@@ -57,7 +57,7 @@ foreach (['layer', 'predict', 'forward', 'backward', 'update', 'train', 'average
     } elseif ($mode === 'average') {
         checkBench($r['averaging_kernel'] === 'trainer', 'Missing trainer averaging kernel');
         checkBench($r['metrics']['ns_per_weight_averaged'] == $r['metrics']['ns'] / 15, 'Averaging units');
-        $rows = array_map(static fn($v) => array_fill(0, 3, $v), [2, 254, 2, 254, 2]);
+        $rows = array_map(static fn($v) => array_fill(0, 3, $v), [2, -2, 2, -2, 2]);
         checkBench($r['work']['output_digest'] === hash('sha256', serialize($rows)), 'Averaged rows');
     }
 }

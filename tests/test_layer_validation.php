@@ -64,7 +64,7 @@ foreach ([[], [1], ['bad', 0], [NAN, 0], [INF, 0]] as $i => $bad) {
         expectInputError($i === 0 ? ValidationException::class : NetworkException::class, fn() => $trainer->forwardPass($bad));
     }
 }
-checkInput((new Cell('overflow', [255, 1]))->Calculate([2, 0]) === 254, 'Wrapped overflow');
+checkInput((new Cell('overflow', [255, 1]))->Calculate([2, 0]) === 255, 'Saturated activation');
 foreach ([new Cell('mismatch', [1]), new Cell('keyed', ['x' => 1, 'y' => 2])] as $invalid) {
     $mixed = new Layer('bad', [$first, $invalid]);
     expectInputError(LayerException::class, fn() => $mixed->Calculate([2, 0]));
@@ -76,18 +76,19 @@ $custom = new class('custom', [1, 1]) extends Cell {
     public function ForwardPass(array $values): int { return 43; }
 };
 $mixed = new Layer('custom', [$first, $custom]);
-checkInput($mixed->Calculate([1, 2]) === [1, 42], 'Calculate override');
-checkInput(inputTrainer($mixed)->forwardPass([1, 2]) === [1, 43], 'ForwardPass override');
+checkInput($mixed->Calculate([1, 2]) === [255, 42], 'Calculate override');
+checkInput(inputTrainer($mixed)->forwardPass([1, 2]) === [255, 43], 'ForwardPass override');
 
 // Reuse one cell to keep the 1024 × 1024 operation count affordable on CI.
 $width = 1024;
-$wide = new Layer('wide', array_fill(0, $width, Cell::Create('unit', $width, 1)));
+$unit = Cell::Create('unit', $width, 1);
+$wide = new Layer('wide', array_map(fn() => clone $unit, range(1, $width)));
 $wideTrainer = inputTrainer($wide);
 $vector = array_fill(0, $width, '1');
 $vector[0] = 129;
 foreach ([$wide->Calculate(...), $wideTrainer->forwardPass(...)] as $run) {
     Counters::$calls['numeric'] = Counters::$calls['finite'] = 0;
-    checkInput($run($vector) === array_fill(0, $width, 128), 'Wide output');
+    checkInput($run($vector) === array_fill(0, $width, 255), 'Wide output');
     $numeric = Counters::$calls['numeric'];
     $finite = Counters::$calls['finite'];
     checkInput($numeric === $width && $finite === 0, "numeric=$numeric finite=$finite");

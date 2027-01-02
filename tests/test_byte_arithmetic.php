@@ -53,7 +53,7 @@ $cell = new Cell('c', [-1, 256, 513], null, -2);
 checkByte($cell->GetDna() === [0, 255, 255] && $cell->getBias() === 0, 'parameter saturation');
 $cell->setDna([255, 0, 1]);
 $cell->setBias(254);
-checkByte($cell->ForwardPass([255, 1, 2]) === 1 && $cell->getLastWeightedSum() === 1, 'wrapped sum');
+checkByte($cell->ForwardPass([255, 1, 2]) === 255 && $cell->getLastWeightedSum() === 65281, 'wide sum');
 checkByte($cell->Born(0)->GetDna() === $cell->GetDna(), 'mutation disabled');
 $cell->applyDeltas([1, -1, -2]);
 checkByte($cell->GetDna() === [255, 0, 0], 'delta saturation');
@@ -68,7 +68,7 @@ try {
 } catch (ValidationException) {
 }
 $cell->setDna([255, 0, 1]);
-$cell->updateWeights([255, 1, 0], 1);
+$cell->updateWeights([-1, 1, 0], 1);
 checkByte($cell->GetDna() === [255, 0, 1], 'weight update');
 foreach ($all as $w) {
     $probe = Cell::Create('step', 2, $w);
@@ -77,7 +77,7 @@ foreach ($all as $w) {
 }
 $probe->applyDeltas([PHP_INT_MIN, PHP_INT_MAX]);
 checkByte($probe->GetDna() === [0, 255], 'large signed steps');
-foreach ([0 => 1, 255 => 255] as $edge => $gradient) {
+foreach ([0 => 1, 255 => -1] as $edge => $gradient) {
     foreach ([new SGD(), new Adam(), new RMSprop(), null] as $opt) {
         $probe = new Cell('edge', [$edge], null, $edge);
         if ($opt === null) {
@@ -100,8 +100,8 @@ $input = new SparseVector(2, [0 => 257, 1 => 256]);
 checkByte($net->calculateSparse($input) === [3], 'sparse dot product');
 $g = $dense->computeParameterGradients([1, 0], [5]);
 $sg = $sparse->computeSparseParameterGradients($input, [5]);
-checkByte($g === ['weights' => [[[252, 0]]], 'biases' => [[252]]], 'signed gradient');
-checkByte($sg['weights'][0][0]->toDense() === [252, 0] && $sg['biases'] === [[252]], 'sparse gradient');
+checkByte($g === ['weights' => [[[-4, 0]]], 'biases' => [[-4]]], 'signed gradient');
+checkByte($sg['weights'][0][0]->toDense() === [-4, 0] && $sg['biases'] === [[-4]], 'sparse gradient');
 $losses = $dense->trainBatch([[[1, 0], [5]], [[1, 0], [5]]], 1, null, 2);
 $sparseLosses = $sparse->trainSparseBatch([[$input, [5]], [$input, [5]]], 1, null, 2);
 checkByte($losses === [4] && $losses === $sparseLosses, 'integer batch losses');
@@ -114,10 +114,10 @@ $multi = new Network('m', [
 ]);
 $trainer = new BackpropagationTrainer($multi, new MeanSquaredError(), 1);
 $g = $trainer->computeGradients([2], [31]);
-checkByte($g[0] === [[236]] && $g[1] === [[244]], 'hidden layer gradient');
+checkByte($g[0] === [[-20]] && $g[1] === [[-12]], 'hidden layer gradient');
 $trainer->setClipValue(4);
 $g = $trainer->computeGradients([2], [31]);
-checkByte($g[0] === [[252]] && $g[1] === [[252]], 'signed clipping');
+checkByte($g[0] === [[-4]] && $g[1] === [[-4]], 'signed clipping');
 
 foreach ([new Adam(), new SGD(), new RMSprop()] as $optimizer) {
     $model = Network::Create('s', 1, 2, new Softmax());
@@ -136,7 +136,7 @@ try {
     $binaryNet = new Network('n', [new Layer('l', [new Cell('c', $all, null, 255)])]);
     $serializer->save($binaryNet, $path);
     $bytes = file_get_contents($path);
-    checkByte(str_starts_with($bytes, "NINA\x02\0\0\0"), 'binary version');
+    checkByte(str_starts_with($bytes, "NINA\x02\1\0\0"), 'binary version');
     checkByte(substr($bytes, -261, 257) === pack('C*', ...$all) . "\xff", 'one byte per parameter');
     checkByte($serializer->load($path)->toArray() === $binaryNet->toArray(), 'binary round trip');
     foreach ([0, 1] as $minor) {

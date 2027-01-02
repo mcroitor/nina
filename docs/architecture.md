@@ -32,7 +32,7 @@ one weight per previous output. Layers and cells are indexed in insertion order.
 
 ## Forward pass and updates
 
-1. Add the bias and products modulo 256. In the first sparse layer, skip
+1. Round the wide dot product divided by `2^shift` and add bias. In the first sparse layer, skip
    missing coordinates. Later layers always receive dense vectors.
 2. Apply individual activations and normalize the layer's Softmax group
    together. The group distributes 255 units among its members.
@@ -41,6 +41,6 @@ one weight per previous output. Layers and cells are indexed in insertion order.
 4. Optimizers return signed steps. `mc\adjust_weight()` rounds the step
    and clamps the result; parameter changes invalidate cached values.
 
-PHP stores weights as integers in arrays. [NINA 2.0](api.md#model-serialization)
+PHP stores weights as integers in arrays. [NINA 2.1](api.md#model-serialization)
 stores one byte per weight. See [training](backpropagation.md) and the
 [previous architecture](architecture-float.md).
